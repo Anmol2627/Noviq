@@ -6,15 +6,17 @@
   Ruff checks, pytest smoke test and development guides.
 - [x] **1.1 · CSV loader** — Validate small local files, preserve data as
   nullable text and test malformed input, resource limits and source integrity.
-- [ ] **1.2 · Schema inspection and preview** — Report dimensions, ordered
-  column names and stored types. Provide a bounded sample without changing
-  values. Distinguish observed storage types from possible numeric meanings.
+- [x] **1.2 · Schema inspection and preview** — Report dimensions, ordered
+  names and stored types. Bound the displayed rows, columns and text length.
+- [ ] **1.3 · Descriptive statistics** — Validate a selected numeric column,
+  account for missing or invalid values and test summary statistics against
+  known answers. Preserve the original text.
 
 ## Remaining phases
 
 | Phase | Outcome to demonstrate |
 | --- | --- |
-| 1 · Core analytics | Inspect schema and previews, measure missing values and duplicates, calculate statistics, filter, aggregate, correlate, detect outliers, chart and preview cleaning on known data. Add Excel and JSON after CSV. |
+| 1 · Core analytics | Measure missing values and duplicates, calculate statistics, filter, aggregate, correlate, detect outliers, chart and preview cleaning on known data. Add Excel and JSON after CSV. |
 | 2 · Tool calling | Select a free provider after checking its limits. Validate structured requests, run real Python tools from a terminal and track usage. |
 | 3 · Single agent | Use LangGraph for state, memory, tool observations, recovery, limits and termination. Preserve this baseline. |
 | 4 · MCP | Discover and call the same tools through a local server. Verify access checks and measure overhead separately. |
