@@ -79,8 +79,13 @@ uv run --no-project --isolated --with ./dist/noviq-0.1.0-py3-none-any.whl python
 4. Make a focused Conventional Commit such as
    `test: cover empty CSV inputs`. Use `feat` for features, `fix` for fixes,
    `docs` for documentation and `chore` for tooling.
-5. Switch to `main` and use `git merge --ff-only feature/<topic>` when the
-   branch extends main directly. If the branches diverged, review both histories
-   before integrating. Repeat the checks on main.
-6. Keep remote pushes and deployment separate from local merges. Obtain explicit
-   authorization before publishing. Check the outgoing history for sensitive data.
+5. Review each outgoing commit for sensitive or machine-local files. Push
+   the feature branch with `git push -u origin feature/<topic>`.
+6. Open a GitHub pull request targeting `main`. Describe the change, tests
+   and limitations. Keep incomplete work in draft and push follow-up commits
+   to the same branch.
+7. After review and successful checks, choose **Create a merge commit**.
+   Retain the feature branch on GitHub. Switch to local `main`, run
+   `git pull --ff-only origin main` and repeat the checks on the merged code.
+   Investigate any divergence before proceeding. Deployment requires
+   separate authorization.
