@@ -1,6 +1,26 @@
 # Noviq architecture
 
-## What runs in Phase 0
+## Local CSV loading in Phase 1.1
+
+The [loader](../backend/src/noviq/analytics/csv_loader.py) is a Python
+function. The caller chooses an authorized local file. A future dataset
+service must resolve permitted dataset identifiers before invoking it.
+
+```mermaid
+flowchart LR
+    File[Local CSV] --> Read[Bounded binary read]
+    Read --> Decode[UTF-8 decoding]
+    Decode --> Parse[Python CSV reader]
+    Parse --> Check[Check header, record widths and limits]
+    Check --> Table[Pandas DataFrame with nullable strings]
+```
+
+The loader reads the original once. Structural errors stop processing and
+return no partial table. The file, decoded text and parsed rows can coexist
+in memory, so this design is for small files. It does not infer business
+meaning, perform cleaning or execute content from cells.
+
+## Development checks
 
 One repository will hold the components that evolve together. Today it contains
 a single installable Python package under `backend/src/noviq`. The test
@@ -69,7 +89,8 @@ currency. Someone asks for the average salary.
    the run for follow-up questions. Stream actual progress over server-sent
    events. Plotly renders chart specifications when a chart is useful.
 
-This is a worked example for the design. No dataset was analyzed by Phase 0.
+This is a design example. Phase 1.1 can load these rows as text. Numeric
+conversion, calculations and independent verification remain future work.
 
 ### Why start with one agent?
 

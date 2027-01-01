@@ -4,9 +4,11 @@
 
 - [x] **0 · Foundation** — Local Git workflow, Python package, uv lockfile,
   Ruff checks, pytest smoke test and development guides.
-- [ ] **1.1 · Next up** — Load a small CSV into a Pandas DataFrame, define
-  invalid input behavior and test valid, empty and malformed inputs. Keep the
-  source unchanged. No web upload or model is required.
+- [x] **1.1 · CSV loader** — Validate small local files, preserve data as
+  nullable text and test malformed input, resource limits and source integrity.
+- [ ] **1.2 · Schema inspection and preview** — Report dimensions, ordered
+  column names and stored types. Provide a bounded sample without changing
+  values. Distinguish observed storage types from possible numeric meanings.
 
 ## Remaining phases
 

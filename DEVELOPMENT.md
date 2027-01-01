@@ -17,7 +17,7 @@ necessary. If the user cache is unwritable on Windows, set
 `$env:UV_CACHE_DIR = Join-Path $PWD '.uv-cache'` in PowerShell from
 `backend/` before running uv. Keep the cache and virtual environment local.
 
-No settings are read in Phase 0. [The example file](.env.example) documents
+The local CSV loader needs no settings. [The example file](.env.example) documents
 this. When settings are added, document safe examples there and keep secrets
 out of Git and logs. Keep private JSON and other datasets under `datasets/`
 or `uploads/`. Ignore rules cannot detect sensitive content elsewhere.
@@ -31,6 +31,17 @@ uv lock --check
 uv run --locked ruff check .
 uv run --locked ruff format --check .
 uv run --locked pytest -q
+```
+
+For the CSV suite alone use `uv run --locked pytest -q tests/test_csv_loader.py`.
+If Windows denies pytest access to its default temporary folder, run these
+PowerShell commands from `backend/`. A fresh name matters because pytest
+clears a supplied base directory before use.
+
+```powershell
+New-Item -ItemType Directory -Force .pytest_cache | Out-Null
+$testDir = Join-Path '.pytest_cache' ([guid]::NewGuid().ToString())
+uv run --locked pytest -q --basetemp $testDir
 ```
 
 Use `uv run --locked ruff format .` to apply formatting. Review the diff.
@@ -53,6 +64,9 @@ uv run --no-project --isolated --with ./dist/noviq-0.1.0-py3-none-any.whl python
   Keep functions small, typed and explicit about invalid inputs.
 - [tests](backend/tests/) contains pytest tests. Prefer deterministic fixtures
   with known answers. Use generated temporary files for private or invalid inputs.
+- [CSV loader](backend/src/noviq/analytics/csv_loader.py) takes an authorized
+  local path. Keep filesystem permissions in the calling layer. Never forward
+  an untrusted path from an HTTP request or model directly to this function.
 
 ## Git workflow
 
