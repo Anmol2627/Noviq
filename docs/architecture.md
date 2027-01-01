@@ -1,6 +1,6 @@
 # Noviq architecture
 
-## Local CSV loading in Phase 1.1
+## Local CSV inspection in Phase 1.2
 
 The [loader](../backend/src/noviq/analytics/csv_loader.py) is a Python
 function. The caller chooses an authorized local file. A future dataset
@@ -13,12 +13,22 @@ flowchart LR
     Decode --> Parse[Python CSV reader]
     Parse --> Check[Check header, record widths and limits]
     Check --> Table[Pandas DataFrame with nullable strings]
+    Table --> Inspect[Dimensions and ordered column metadata]
+    Table --> Slice[First rows and columns]
+    Slice --> Preview[Display strings, nulls and truncation flags]
 ```
 
 The loader reads the original once. Structural errors stop processing and
 return no partial table. The file, decoded text and parsed rows can coexist
 in memory, so this design is for small files. It does not infer business
 meaning, perform cleaning or execute content from cells.
+
+[Profiling](../backend/src/noviq/analytics/profiling.py) operates on the
+loaded table in memory. Inspection reads the shape and stored types. Preview
+slices by position before formatting individual values. Its row arrays align
+with a separate list of labels, so identically shortened labels cannot cause
+one cell to replace another. Neither operation changes the source table.
+Both produce dictionaries that can be serialized with Python's JSON library.
 
 ## Development checks
 

@@ -6,9 +6,9 @@ Noviq is a data analysis platform in development. The goal is to ask a question
 about a dataset and get an answer you can trace to the rows, filters and
 calculations that produced it.
 
-**Phase 1.1 · Local CSV loading** — Load small CSV files into Pandas tables
-with explicit validation. Schema inspection and statistical analysis are
-still ahead. There is no upload service, model integration or UI yet.
+**Phase 1.2 · Dataset inspection and preview** — Load small CSV files,
+inspect their structure and preview a limited number of records locally.
+Statistical analysis, web uploads and model integration are planned.
 
 ## Try the CSV loader
 
@@ -52,6 +52,44 @@ print(frame.shape)
 The table contains three rows and three columns. All columns use nullable
 text. The region code `NA` is literal text. The missing salary displays as
 `<NA>`. Convert measurements deliberately before doing arithmetic.
+
+### Inspect and preview the table
+
+Continue with the same `frame` from the example above.
+
+```python
+import json
+
+from noviq.analytics.profiling import inspect_dataset, preview_dataset
+
+info = inspect_dataset(frame)
+print(info["row_count"], info["column_count"], info["columns"][2])
+sample = preview_dataset(frame, max_rows=2)
+print(json.dumps(sample, allow_nan=False))
+```
+
+Inspection reports three rows, three columns and a stored type of `string`
+for salary. It returns every column name and type in order, with no cell
+values. The preview produces the following JSON, shown with indentation.
+
+```json
+{
+  "columns": ["id", "region", "salary"],
+  "rows": [["007", "NA", "30000"], ["008", "EU", null]],
+  "rows_truncated": true,
+  "columns_truncated": false,
+  "text_truncated": false
+}
+```
+
+The [preview function](backend/src/noviq/analytics/profiling.py) defaults
+to the first 5 rows and 10 columns. Set `max_rows` and `max_columns` to
+integers from 1 through 20. Labels and values longer than 100 characters
+are shortened with a final ellipsis. Missing values become JSON `null`.
+Other values are display strings. The Pandas index is omitted.
+
+Use the original table for calculations. A preview may contain sensitive
+data and the first few rows may be unrepresentative.
 
 ### Accepted files
 
