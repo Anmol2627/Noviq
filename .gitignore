@@ -1,0 +1,42 @@
+# Local settings and credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Python environments, tooling and build output
+.venv/
+.uv-cache/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.egg-info/
+build/
+dist/
+
+# Local data, exports and logs
+datasets/
+uploads/
+reports/
+*.csv
+*.xlsx
+*.xls
+*.parquet
+*.db
+*.db-*
+*.sqlite*
+*.log
+
+# Editor and OS files
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Machine-local workspace files
+/.local/
+/docs/private/
