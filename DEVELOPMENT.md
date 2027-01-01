@@ -1,0 +1,72 @@
+# Developing Noviq
+
+## Local setup
+
+Use the repository root as your starting directory. The tested Windows setup
+uses Git 2.50.1, Python 3.12.10 and uv 0.13.6. Python 3.12 is the supported
+minor version. See the [uv installation guide](https://docs.astral.sh/uv/getting-started/installation/).
+
+```sh
+cd backend
+uv sync --locked
+uv run --locked python -c "import sys, noviq; print(sys.executable, noviq.__version__)"
+```
+
+The interpreter should be inside `backend/.venv`. No manual activation is
+necessary. If the user cache is unwritable on Windows, set
+`$env:UV_CACHE_DIR = Join-Path $PWD '.uv-cache'` in PowerShell from
+`backend/` before running uv. Keep the cache and virtual environment local.
+
+No settings are read in Phase 0. [The example file](.env.example) documents
+this. When settings are added, document safe examples there and keep secrets
+out of Git and logs. Keep private JSON and other datasets under `datasets/`
+or `uploads/`. Ignore rules cannot detect sensitive content elsewhere.
+
+## Verify changes
+
+Run from `backend/`. A nonzero exit code means the corresponding check failed.
+
+```sh
+uv lock --check
+uv run --locked ruff check .
+uv run --locked ruff format --check .
+uv run --locked pytest -q
+```
+
+Use `uv run --locked ruff format .` to apply formatting. Review the diff.
+Use `uv build` to create a source archive and wheel in ignored `dist/`.
+Check the lock separately before building. To test the current wheel without
+the editable installation, run this single command from the same directory.
+
+```sh
+uv run --no-project --isolated --with ./dist/noviq-0.1.0-py3-none-any.whl python -I -c "import noviq; print(noviq.__file__, noviq.__version__)"
+```
+
+## Package boundaries
+
+- [pyproject.toml](backend/pyproject.toml) holds project metadata, Python
+  constraints, build settings, development dependencies and tool settings.
+- [uv.lock](backend/uv.lock) records the resolved versions. Use `uv add` for
+  runtime dependencies and `uv add --dev` for developer tools. Review both
+  files together. Avoid editing the lock by hand.
+- [src/noviq](backend/src/noviq/) contains importable Python code.
+  Keep functions small, typed and explicit about invalid inputs.
+- [tests](backend/tests/) contains pytest tests. Prefer deterministic fixtures
+  with known answers. Use generated temporary files for private or invalid inputs.
+
+## Git workflow
+
+1. At the root, inspect `git status -sb`, `git remote -v` and
+   `git log -5 --oneline --decorate`. Preserve unrelated work.
+2. Start each milestone from verified `main`. Use `git switch -c feature/<topic>`
+   with a descriptive topic in place of the placeholder.
+3. Implement, update the guides and run the checks. Stage specific paths.
+   Review `git diff --cached` and `git diff --cached --check`.
+4. Make a focused Conventional Commit such as
+   `test: cover empty CSV inputs`. Use `feat` for features, `fix` for fixes,
+   `docs` for documentation and `chore` for tooling.
+5. Switch to `main` and use `git merge --ff-only feature/<topic>` when the
+   branch extends main directly. If the branches diverged, review both histories
+   before integrating. Repeat the checks on main.
+6. Keep remote pushes and deployment separate from local merges. Obtain explicit
+   authorization before publishing. Check the outgoing history for sensitive data.

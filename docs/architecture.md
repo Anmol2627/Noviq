@@ -1,0 +1,101 @@
+# Noviq architecture
+
+## What runs in Phase 0
+
+One repository will hold the components that evolve together. Today it contains
+a single installable Python package under `backend/src/noviq`. The test
+runner imports it and checks its version. No server process is required.
+
+```mermaid
+flowchart LR
+    P[pyproject.toml] --> U[uv sync --locked]
+    L[uv.lock] --> U
+    U --> E[Local virtual environment]
+    E --> R[Ruff checks]
+    E --> T[pytest]
+    T --> I[Import noviq]
+    I --> A[Compare installed and declared versions]
+    P --> A
+```
+
+## Target design · planned
+
+```mermaid
+flowchart TD
+    UI[Next.js browser interface] -->|HTTP request| API[FastAPI]
+    API -->|Check access| DS[Dataset service]
+    DS --> Store[(Versioned files and metadata)]
+    API <--> DB[(SQLite sessions and runs)]
+    API --> Run[Run controller]
+    Run -->|Single mode| One[Single agent]
+    Run -->|Team mode| Sup[Supervisor]
+    Sup <-->|Delegate and collect| Roles[Preparation / Analysis / Visualization / Validation]
+    One <--> State[Run state and budgets]
+    Sup <--> State
+    Roles <--> State
+    One --> Client[MCP client]
+    Roles --> Client
+    Client <-->|Local standard I/O| Server[Noviq MCP server]
+    Server -->|Resolve authorized dataset ID| DS
+    Server --> Calc[Independent Python analytics]
+    Calc -->|Structured result| Server
+    Client -->|Tool observations| State
+    State --> Check[Evidence checks]
+    Check -->|Correction within budget| Run
+    Check -->|Answer or limitation| API
+    Run -->|Progress events| API
+    API -->|Results and event stream| UI
+```
+
+### Trace a question
+
+Suppose a test file has salaries of 30,000, a blank and 50,000 in the same
+currency. Someone asks for the average salary.
+
+1. **Receive.** Next.js and TypeScript handle the question. Uvicorn runs the
+   FastAPI service. Pydantic checks request fields. The service must separately
+   check that the session can read this dataset version.
+2. **Choose.** A model proposes a tool and arguments. The controller checks
+   permissions, the column, the operation and remaining budget. Ambiguous
+   units or columns may require clarification.
+3. **Compute.** If the agreed rule excludes missing values, the mean is
+   (30,000 + 50,000) / 2 = 40,000. Pandas handles tables and NumPy supports
+   numerical operations. The result should include the method, two valid
+   rows, one excluded row and the dataset version.
+4. **Check.** Verify the sum and denominator through an independent path
+   where practical. Counting the blank as zero would change the result.
+   A second model agreeing with the first cannot establish correctness.
+5. **Respond.** Explain the missing-value rule alongside the number. Record
+   the run for follow-up questions. Stream actual progress over server-sent
+   events. Plotly renders chart specifications when a chart is useful.
+
+This is a worked example for the design. No dataset was analyzed by Phase 0.
+
+### Why start with one agent?
+
+A single agent alternates between deciding, calling a tool and reading the
+result. LangGraph will make each step a node and each possible next step an
+edge. Shared state records the question, dataset reference, findings, errors
+and remaining budget. Keep large tables in controlled storage.
+
+In team mode a supervisor assigns only relevant work. Preparation checks data
+quality, analysis computes findings, visualization chooses a representation
+and validation checks evidence with read-only tools. Each role has distinct
+permissions. One provider can serve all roles. The simple mean might need
+only analysis and a deterministic check. A monthly revenue decline may require
+date inspection, grouped comparisons, a chart and independent validation.
+
+More handoffs can add latency and cost. Keep both modes and compare them
+using the same questions, tools, data, model and matched budgets.
+
+### Why add Model Context Protocol?
+
+Direct calls make the first analytics functions easy to debug. Later the
+backend will host an MCP client that discovers tools and sends typed requests
+to a local server over standard input and output. The server validates requests
+and calls the same Python functions. Separate processes cannot rely on shared
+Python variables. They need controlled storage and authorized dataset identifiers.
+
+MCP provides a reusable tool interface. It adds serialization, timeouts and
+process management. REST remains the browser-facing interface. Neither protocol
+alone enforces dataset access or proves that a numerical answer is correct.
