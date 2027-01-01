@@ -6,9 +6,9 @@ Noviq is a data analysis platform in development. The goal is to ask a question
 about a dataset and get an answer you can trace to the rows, filters and
 calculations that produced it.
 
-**Phase 1.2 · Dataset inspection and preview** — Load small CSV files,
-inspect their structure and preview a limited number of records locally.
-Statistical analysis, web uploads and model integration are planned.
+**Phase 1.3 · Descriptive statistics** — Load, inspect and preview small
+local CSV files. Summarize a selected numeric column while keeping the
+source unchanged. Web uploads and model integration are planned.
 
 ## Try the CSV loader
 
@@ -90,6 +90,51 @@ Other values are display strings. The Pandas index is omitted.
 
 Use the original table for calculations. A preview may contain sensitive
 data and the first few rows may be unrepresentative.
+
+### Summarize a measurement
+
+Use the complete `frame` above. The third row is absent from the two-row
+preview but contributes to the salary calculation.
+
+```python
+from noviq.analytics.descriptive import get_statistics
+
+summary = get_statistics(frame, "salary")
+print(json.dumps(summary, allow_nan=False, indent=2))
+```
+
+```json
+{
+  "column": "salary",
+  "row_count": 3,
+  "count": 2,
+  "missing_count": 1,
+  "mean": 40000.0,
+  "minimum": 30000.0,
+  "q1": 35000.0,
+  "median": 40000.0,
+  "q3": 45000.0,
+  "maximum": 50000.0,
+  "sample_variance": 200000000.0,
+  "sample_std_dev": 14142.13562373095
+}
+```
+
+- Choose an exact column name and confirm the values represent a measurement
+  in consistent units. Numeric-looking IDs can pass conversion.
+- The [numeric validator](backend/src/noviq/analytics/numeric.py) skips
+  Pandas missing cells and accepts decimal or scientific notation with
+  optional surrounding whitespace. A literal `NA`, whitespace alone,
+  currency symbols, grouping separators or nonfinite numbers stop analysis.
+  A missing, ambiguous or empty selection raises `NumericColumnError`.
+- Calculations use floating point. Conversion rejects values whose decimal
+  value changes when converted to a float and printed back. Arithmetic
+  can still round. Use a separate exact-decimal workflow for accounting.
+- The [summary](backend/src/noviq/analytics/descriptive.py) uses linear
+  interpolation with the minimum and maximum as percentile endpoints.
+  Sample variance uses `count - 1`. With one measurement both sample
+  spread fields are `null`. With repeated identical measurements both
+  are zero. An unrepresentable variance raises `NumericColumnError`.
 
 ### Accepted files
 

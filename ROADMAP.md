@@ -8,9 +8,11 @@
   nullable text and test malformed input, resource limits and source integrity.
 - [x] **1.2 · Schema inspection and preview** — Report dimensions, ordered
   names and stored types. Bound the displayed rows, columns and text length.
-- [ ] **1.3 · Descriptive statistics** — Validate a selected numeric column,
-  account for missing or invalid values and test summary statistics against
-  known answers. Preserve the original text.
+- [x] **1.3 · Descriptive statistics** — Validate a selected measurement,
+  report missing counts, quartiles and sample spread, and check known answers.
+- [ ] **1.4 · Missing value analysis** — Report missing counts and percentages
+  across columns. Define behavior for empty tables and distinguish missing
+  cells from literal text. Keep the original table intact.
 
 ## Remaining phases
 
