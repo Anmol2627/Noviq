@@ -1,6 +1,6 @@
 # Noviq architecture
 
-## Local CSV inspection in Phase 1.2
+## Local CSV analysis in Phase 1.3
 
 The [loader](../backend/src/noviq/analytics/csv_loader.py) is a Python
 function. The caller chooses an authorized local file. A future dataset
@@ -16,6 +16,10 @@ flowchart LR
     Table --> Inspect[Dimensions and ordered column metadata]
     Table --> Slice[First rows and columns]
     Slice --> Preview[Display strings, nulls and truncation flags]
+    Table --> Select[Full selected column]
+    Select --> Validate[Separate missing cells and validate measurements]
+    Validate -->|Valid| Summary[Counts, center, quartiles and sample spread]
+    Validate -->|Invalid| Error[NumericColumnError]
 ```
 
 The loader reads the original once. Structural errors stop processing and
@@ -29,6 +33,18 @@ slices by position before formatting individual values. Its row arrays align
 with a separate list of labels, so identically shortened labels cannot cause
 one cell to replace another. Neither operation changes the source table.
 Both produce dictionaries that can be serialized with Python's JSON library.
+
+[Numeric selection](../backend/src/noviq/analytics/numeric.py) makes a
+separate list of finite measurements. Missing cells are excluded and counted.
+A failed conversion stops the calculation before a partial average can be
+reported. The caller chooses the measurement and must establish its units.
+
+[Descriptive statistics](../backend/src/noviq/analytics/descriptive.py)
+uses Python's statistics module for the mean, inclusive quartiles and
+sample variance. The [tests](../backend/tests/test_descriptive.py) use
+hand-calculated answers, an end-to-end CSV fixture and a repeatable Pandas
+comparison. These checks run during development. They do not verify each
+user query at runtime.
 
 ## Development checks
 
@@ -99,8 +115,8 @@ currency. Someone asks for the average salary.
    the run for follow-up questions. Stream actual progress over server-sent
    events. Plotly renders chart specifications when a chart is useful.
 
-This is a design example. Phase 1.1 can load these rows as text. Numeric
-conversion, calculations and independent verification remain future work.
+The local CSV and statistics functions now compute this mean and both
+counts. The API, agent decisions and runtime verification remain planned.
 
 ### Why start with one agent?
 
