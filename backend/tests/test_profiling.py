@@ -1,10 +1,12 @@
 """Schema and preview contracts for local datasets."""
 
 import json
+from pathlib import Path
 
 import pandas as pd
 import pytest
 
+from noviq.analytics.csv_loader import load_csv
 from noviq.analytics.profiling import inspect_dataset, preview_dataset
 
 
@@ -107,3 +109,33 @@ def test_rejects_noninteger_limits(parameter: str, value: object) -> None:
 def test_rejects_out_of_range_limits(parameter: str, value: int) -> None:
     with pytest.raises(ValueError, match=parameter):
         preview_dataset(pd.DataFrame(), **{parameter: value})
+
+
+def test_csv_to_json_keeps_literal_codes_distinct_from_missing_data(
+    tmp_path: Path,
+) -> None:
+    source = tmp_path / "employees.csv"
+    content = (
+        b"id,region,salary,note\n"
+        b'007,NA,30000,"hidden, note"\n'
+        b"008,EU,,hidden\n"
+        b"009,EU,50000,hidden\n"
+    )
+    source.write_bytes(content)
+    frame = load_csv(source)
+    before = frame.copy(deep=True)
+
+    info = inspect_dataset(frame)
+    sample = preview_dataset(frame, max_rows=2, max_columns=3)
+
+    assert info["row_count"] == 3 and info["column_count"] == 4
+    assert info["columns"][2] == {"name": "salary", "dtype": "string"}
+    assert json.loads(json.dumps(sample, allow_nan=False)) == {
+        "columns": ["id", "region", "salary"],
+        "rows": [["007", "NA", "30000"], ["008", "EU", None]],
+        "rows_truncated": True,
+        "columns_truncated": True,
+        "text_truncated": False,
+    }
+    assert source.read_bytes() == content
+    pd.testing.assert_frame_equal(frame, before)
