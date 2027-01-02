@@ -1,10 +1,15 @@
 """IQR fences, row positions and read-only outlier reports."""
 
 import json
+from pathlib import Path
+from random import Random
 
 import pandas as pd
 import pytest
 
+from noviq.analytics.csv_loader import load_csv
+from noviq.analytics.descriptive import get_statistics
+from noviq.analytics.filtering import filter_data
 from noviq.analytics.numeric import NumericColumnError
 from noviq.analytics.outliers import MAX_SAMPLE_ROWS, detect_outliers
 
@@ -104,3 +109,55 @@ def test_finite_fences_even_when_variance_would_overflow() -> None:
 def test_unrepresentable_report_numbers_raise(values: list[float]) -> None:
     with pytest.raises(NumericColumnError, match="range"):
         detect_outliers(pd.DataFrame({"x": values}), "x")
+
+
+def test_filtered_csv_reports_positions_in_current_table_and_preserves_data(
+    tmp_path: Path,
+) -> None:
+    source = tmp_path / "deliveries.csv"
+    content = (
+        b"route,minutes\nB,unknown\nA,21\nA,\nA,4\nA,10\nA,14\n"
+        b"B,42\nA,12\nA,3\nA,20\nA,11\nA,13\n"
+    )
+    source.write_bytes(content)
+    frame = load_csv(source)
+    original = frame.copy(deep=True)
+    with pytest.raises(NumericColumnError):
+        detect_outliers(frame, "minutes")
+
+    route = filter_data(frame, "route", "eq", "A")
+    before = route.copy(deep=True)
+    report = detect_outliers(route, "minutes")
+    summary = get_statistics(route, "minutes")
+    for field in ("count", "missing_count", "row_count", "q1", "q3"):
+        assert report[field] == summary[field]
+    assert report["sample_row_positions"] == [0, 6]
+    flagged = route.iloc[report["sample_row_positions"]]
+    assert flagged.index.tolist() == [1, 8]
+    assert flagged["minutes"].tolist() == ["21", "3"]
+    pd.testing.assert_frame_equal(route, before)
+    pd.testing.assert_frame_equal(frame, original)
+    assert source.read_bytes() == content
+
+
+def test_matches_pandas_linear_quantiles_on_seeded_samples() -> None:
+    rng = Random(19)
+    for size in range(1, 101):
+        values = [
+            rng.randint(-30, 30) if rng.random() > 0.2 else None for _ in range(size)
+        ]
+        series = pd.Series([1000, *values, -1000], dtype=float)
+        q1, q3 = series.quantile([0.25, 0.75], interpolation="linear")
+        margin = 1.5 * (q3 - q1)
+        below = series < q1 - margin
+        above = series > q3 + margin
+        positions = series.index[below | above].tolist()
+
+        report = detect_outliers(series.astype("string").to_frame("x"), "x")
+        assert (report["q1"], report["q3"]) == (q1, q3)
+        assert report["count"] == series.count()
+        assert report["missing_count"] == series.isna().sum()
+        assert report["below_count"] == below.sum()
+        assert report["above_count"] == above.sum()
+        assert report["outlier_count"] == len(positions)
+        assert report["sample_row_positions"] == positions[:MAX_SAMPLE_ROWS]
