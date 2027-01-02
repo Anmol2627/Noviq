@@ -5,7 +5,7 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from noviq.analytics import csv_loader
+from noviq.analytics import tabular
 from noviq.analytics.csv_loader import CsvValidationError, load_csv
 
 
@@ -108,7 +108,7 @@ def test_accepts_boundary_and_rejects_excess(
     oversized: bytes,
     message: str,
 ) -> None:
-    monkeypatch.setattr(csv_loader, setting, limit)
+    monkeypatch.setattr(tabular, setting, limit)
     source = tmp_path / "small.csv"
     source.write_bytes(b"a,b\n1,2\n")
     assert load_csv(source).shape == (1, 2)
