@@ -6,10 +6,10 @@ Noviq is a data analysis platform in development. The goal is to ask a question
 about a dataset and get an answer you can trace to the rows, filters and
 calculations that produced it.
 
-**Phase 2.2 · Local datasets** — Upload CSV, Excel and JSON to a private
-local workspace. List uploads, inspect metadata and preview rows through
-FastAPI. Statistics, cleaning previews and offline charts are available
-through Python. Analytics endpoints and the Next.js dashboard are planned.
+**Phase 2.3 · Analytics API** — Upload CSV, Excel and JSON to a local
+workspace. Filter rows, compare groups, inspect data quality and preview
+cleaning through FastAPI. The API also returns Plotly bar charts. The
+Next.js dashboard is planned.
 
 ## Try the local API
 
@@ -57,6 +57,54 @@ All dataset routes require the local workspace bearer key. The demo reads it
 directly. Keep `backend/uploads/` private. Anyone holding the key has access
 to the whole workspace. Limits are 5 MiB per file, 20 datasets and 50 MiB
 of originals. This single-user service is intended for loopback use only.
+
+## Analyze a dataset over HTTP
+
+With the local API running, try the [analytics demo](backend/examples/analytics_demo.py)
+from `backend/`.
+
+```sh
+uv run --locked python examples/analytics_demo.py
+```
+
+The demo uploads synthetic sales and selects February. Five present
+measurements total 270, so their mean is 54. One value is missing.
+It checks the four bar values against the grouped sums and the source
+data, saves a standalone chart in `reports/analytics-demo/` and removes
+its temporary upload. The HTML contains the plotted data.
+
+Use the workspace bearer key for every route below. Append each path
+to `/datasets/{dataset_id}/analytics`. The POST operations accept JSON
+and are read-only. Send `{}` when no arguments are needed.
+
+| Operation | Arguments and result |
+| --- | --- |
+| `GET /schema` | Original dimensions, column names and stored types |
+| `POST /preview` | Optional `max_rows` and `max_columns`. Returns total matches and a sample |
+| `POST /statistics` | Numeric summary for `column` |
+| `POST /missing-values` | Missing cells, affected rows and per-column percentages |
+| `POST /duplicates` | Repeated groups and positions using an optional `subset` of columns |
+| `POST /aggregate` | Group by a `group_by` array. Optional `operation` and `value_column` |
+| `POST /correlation` | Pearson correlation of `x_column` and `y_column` on complete pairs |
+| `POST /outliers` | IQR fences and flagged positions for `column` |
+| `POST /cleaning-preview` | Project one `operation` using `column` and `replacement` when applicable |
+| `POST /bar-chart` | Plotly figure for one `category` with the same metrics as aggregation |
+
+For example, the demo sends this body to `POST /aggregate`.
+
+```json
+{
+  "filters": [{"column": "month", "operator": "eq", "value": "Feb"}],
+  "group_by": ["region"],
+  "operation": "sum",
+  "value_column": "sales"
+}
+```
+
+Each POST accepts up to eight ordered filters. Each condition applies to
+the previous result. A string such as `"007"` compares exact text. A JSON
+number such as `7` selects numeric comparison. Row positions are zero-based
+within the selection. See the [development guide](DEVELOPMENT.md) for limits.
 
 ## Try the CSV loader
 

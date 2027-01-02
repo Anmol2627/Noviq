@@ -3,7 +3,7 @@
 ## Local HTTP service
 
 Uvicorn serves the [FastAPI application](../backend/src/noviq/api/main.py)
-on loopback. It exposes `GET /health` and dataset routes. FastAPI uses the
+on loopback. It exposes `GET /health`, dataset and analytics routes. FastAPI uses the
 [response type](https://fastapi.tiangolo.com/tutorial/response-model/)
 for validation and OpenAPI documentation. The health response reports
 the installed version and liveness. No database, files or models are needed.
@@ -24,8 +24,10 @@ Absent templates stay null. Never substitute a raw URL or request body.
 | 405 | `method_not_allowed` | Unsupported method, with the router's Allow header |
 | 409 | `workspace_full` | Dataset count or byte quota reached |
 | 413 | `upload_too_large` | File or multipart body exceeded the limit |
+| 413 | `request_too_large` | Analytics JSON exceeded 16 KiB |
 | 415 | `unsupported_format` | Wrong request media type or file extension |
 | 422 | `invalid_request` | Request validation failed |
+| 422 | `result_too_large` | Serialized analytics result exceeded 128 KiB |
 | 500 | `internal_error` | Unexpected failure before the response started |
 
 Each JSON error carries `error` and `request_id`. Other HTTP errors use
@@ -62,6 +64,30 @@ only. Persistent run traces are planned.
 This design supports a single local user. Only use trusted local hosts
 and protect the directory. Public hosting needs per-user authorization,
 durable storage, retention controls and limits on processing and concurrency.
+
+## Read-only analytics API
+
+The [router](../backend/src/noviq/api/analytics.py) serves schema inspection
+and nine POST operations under `/datasets/{dataset_id}/analytics`. JSON
+bodies keep comparison values out of URLs. A
+[custom FastAPI route](https://fastapi.tiangolo.com/how-to/custom-request-and-route/)
+counts incoming bytes, rejects duplicate JSON fields and checks floating-point
+tokens for precision loss. Strict models reject extra fields. The workspace
+dependency checks access before dataset lookup. Synchronous handlers run
+the existing loaders and calculations in a worker thread.
+
+Each request loads a fresh table. Ordered filters select a copy, then a
+fixed Python function computes the requested report. No saved table is
+modified. Filtering changes the meaning of sample positions, which refer
+to the rows in the selection. The chart endpoint returns Plotly data and
+layout. The client decides whether to render or export them.
+
+FastAPI validates the returned reports. The route checks the encoded
+size before sending a response. Rejecting an oversized report preserves
+the meaning of group labels and totals. This bounds transfer size only.
+Parsing and serialization still consume memory and processing time.
+The [HTTP tests](../backend/tests/test_analytics_api.py) compare full and
+filtered reports with Python results and check stored bytes after analysis.
 
 ## Local dataset analysis
 
@@ -261,8 +287,8 @@ missing results even when neither draws a visible bar.
 The chart accepts at most 20 groups and 40 characters per source label.
 It rejects ambiguous labels and never silently samples categories. Dataset
 text is escaped for display and the hover template is fixed. The caller
-controls export. A future API must authorize access to the dataset and
-the resulting artifact. A Plotly specification contains plotted data.
+controls export. The API checks workspace access before generating a
+figure. A Plotly specification contains plotted data.
 
 The [chart tests](../backend/tests/test_charts.py) verify trace values and
 axis labels against known data, contributor counts, strict JSON encoding,
@@ -371,7 +397,8 @@ currency. Someone asks for the average salary.
    events. Plotly renders chart specifications when a chart is useful.
 
 The local CSV and statistics functions now compute this mean and both
-counts. The analytics endpoints, agent decisions and runtime verification remain planned.
+counts. The statistics endpoint exposes this calculation. Agent decisions
+and runtime verification remain planned.
 
 ### Why start with one agent?
 

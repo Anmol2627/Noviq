@@ -32,8 +32,10 @@
   and error responses and capture request IDs, durations and outcomes.
 - [x] **2.2 · Dataset upload and management** — Accept bounded uploads,
   preserve originals and check access before resolving dataset IDs.
-- [ ] **2.3 · Analytics endpoints** — Run typed, read-only requests on
+- [x] **2.3 · Analytics endpoints** — Run typed, read-only requests on
   authorized datasets and compare results with direct Python calls.
+- [ ] **2.4 · Next.js and TypeScript** — Start the dashboard application
+  and verify a live connection to the local health endpoint.
 
 ## Delivery sequence
 
