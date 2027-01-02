@@ -1,10 +1,14 @@
 """Missing-value report semantics and data preservation."""
 
 import json
+from itertools import product
+from pathlib import Path
 
 import pandas as pd
 import pytest
 
+from noviq.analytics.csv_loader import load_csv
+from noviq.analytics.descriptive import get_statistics
 from noviq.analytics.missing_values import check_missing_values
 
 
@@ -82,3 +86,44 @@ def test_complete_table_includes_every_column_in_order() -> None:
     assert report["missing_cell_count"] == report["rows_with_missing"] == 0
     assert [item["name"] for item in report["columns"]] == ["b", "a", "b"]
     assert all(item["missing_percentage"] == 0 for item in report["columns"])
+
+
+def test_csv_blanks_and_literal_codes_agree_with_salary_statistics(
+    tmp_path: Path,
+) -> None:
+    source = tmp_path / "employees.csv"
+    content = (
+        b"id,region,salary\n"
+        b"001,NA,30000\n002,NULL,0\n003, ,50000\n004,EU,40000\n005,US,60000\n"
+        b'006,"",""\n007,EU,\n'
+    )
+    source.write_bytes(content)
+    frame = load_csv(source)
+    before = frame.copy(deep=True)
+
+    report = check_missing_values(frame)
+    stats = get_statistics(frame, "salary")
+
+    assert report["row_count"] == stats["row_count"] == 7
+    assert report["rows_with_missing"] == 2
+    assert report["missing_cell_count"] == 3
+    assert [item["missing_count"] for item in report["columns"]] == [0, 1, 2]
+    salary = report["columns"][2]
+    assert salary["missing_count"] == stats["missing_count"]
+    assert salary["missing_percentage"] == pytest.approx(200 / 7)
+    pd.testing.assert_frame_equal(frame, before)
+    assert source.read_bytes() == content
+
+
+def test_all_missing_patterns_in_a_two_by_three_table() -> None:
+    for cells in product([None, 0], repeat=6):
+        rows = [cells[:3], cells[3:]]
+        report = check_missing_values(pd.DataFrame(rows))
+
+        assert report["missing_cell_count"] == cells.count(None)
+        assert report["rows_with_missing"] == sum(None in row for row in rows)
+        for item, column in zip(
+            report["columns"], zip(*rows, strict=True), strict=True
+        ):
+            assert item["missing_count"] == column.count(None)
+            assert item["missing_percentage"] == column.count(None) * 50
