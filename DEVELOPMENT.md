@@ -17,7 +17,7 @@ necessary. If the user cache is unwritable on Windows, set
 `$env:UV_CACHE_DIR = Join-Path $PWD '.uv-cache'` in PowerShell from
 `backend/` before running uv. Keep the cache and virtual environment local.
 
-The local CSV loader needs no settings. [The example file](.env.example) documents
+The local dataset loaders need no settings. [The example file](.env.example) documents
 this. When settings are added, document safe examples there and keep secrets
 out of Git and logs. Keep private JSON and other datasets under `datasets/`
 or `uploads/`. Ignore rules cannot detect sensitive content elsewhere.
@@ -33,7 +33,7 @@ uv run --locked ruff format --check .
 uv run --locked pytest -q
 ```
 
-For the CSV suite alone use `uv run --locked pytest -q tests/test_csv_loader.py`.
+For the loader suites use `uv run --locked pytest -q tests/test_csv_loader.py tests/test_json_loader.py tests/test_excel_loader.py tests/test_loader.py`.
 If Windows denies pytest access to its default temporary folder, run these
 PowerShell commands from `backend/`. A fresh name matters because pytest
 clears a supplied base directory before use.
@@ -70,9 +70,11 @@ uv run --no-project --isolated --with ./dist/noviq-0.1.0-py3-none-any.whl python
   embeds the rendering library for offline use.
 - [tests](backend/tests/) contains pytest tests. Prefer deterministic fixtures
   with known answers. Use generated temporary files for private or invalid inputs.
-- [CSV loader](backend/src/noviq/analytics/csv_loader.py) takes an authorized
+- [Dataset loading](backend/src/noviq/analytics/loader.py) takes an authorized
   local path. Keep filesystem permissions in the calling layer. Never forward
   an untrusted path from an HTTP request or model directly to this function.
+  Keep shared limits in [tabular.py](backend/src/noviq/analytics/tabular.py).
+  Generate workbook and JSON fixtures in pytest temporary directories.
 
 ## Git workflow
 

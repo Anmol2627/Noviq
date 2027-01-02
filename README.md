@@ -6,10 +6,10 @@ Noviq is a data analysis platform in development. The goal is to ask a question
 about a dataset and get an answer you can trace to the rows, filters and
 calculations that produced it.
 
-**Phase 1.11 · Cleaning previews** — Inspect local CSV files for missing
-values, duplicates and outliers. Preview row removals and text edits,
-filter data, measure correlations and compare groups in offline bar charts.
-Web uploads and model integration are planned.
+**Phase 1.12 · Local datasets** — Load CSV, Excel and JSON into the same
+analytics engine. Inspect data quality, preview cleaning, filter records,
+measure correlations and compare groups in offline bar charts. The next
+stage connects these tools to FastAPI and a Next.js dashboard.
 
 ## Try the CSV loader
 
@@ -522,22 +522,103 @@ Text operations require a text column. Trimming whitespace alone yields
 an empty string, which remains distinct from a missing cell in memory.
 The preview cannot apply or authorize a transformation.
 
+### Compare CSV, JSON and Excel
+
+Use [load_dataset](backend/src/noviq/analytics/loader.py) with a caller-authorized
+local path. The file extension selects the parser. From `backend/`, this
+example creates three equivalent files in a temporary directory and
+checks every cell before calculating regional totals.
+
+```python
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from openpyxl import Workbook
+
+from noviq.analytics.aggregation import group_and_aggregate
+from noviq.analytics.loader import load_dataset
+
+rows = [
+    {"id": "007", "region": "NA", "sales": 10},
+    {"id": "008", "region": "EU", "sales": None},
+    {"id": "009", "region": "EU", "sales": 30},
+    {"id": "010", "region": "NA", "sales": -5},
+]
+with TemporaryDirectory(dir=".") as folder:
+    root = Path(folder)
+    (root / "sales.csv").write_bytes(
+        b"id,region,sales\n007,NA,10\n008,EU,\n009,EU,30\n010,NA,-5\n"
+    )
+    (root / "sales.json").write_text(json.dumps(rows), encoding="utf-8")
+    book = Workbook()
+    book.active.title = "Sales"
+    book.active.append(list(rows[0]))
+    for row in rows:
+        book.active.append(list(row.values()))
+    book.save(root / "sales.xlsx")
+    book.close()
+
+    table = load_dataset(root / "sales.csv")
+    assert table.equals(load_dataset(root / "sales.json"))
+    assert table.equals(load_dataset(root / "sales.xlsx", sheet="Sales"))
+
+groups = group_and_aggregate(table, "region", "sales", "sum")["groups"]
+totals = {group["key"]["region"]: group["value"] for group in groups}
+print(json.dumps(totals, allow_nan=False))
+```
+
+```json
+{"NA": 5.0, "EU": 30.0}
+```
+
+The region code `NA` stays literal. Its two sales sum to 5. The EU total
+uses one recorded amount and excludes one missing value.
+
 ### Accepted files
 
-- Use a trusted local path to a regular `.csv` file, UTF-8 with or without
-  a byte order mark. The caller is responsible for authorizing the path.
+All loaders read regular local files up to 5 MiB. Tables need unique,
+nonblank column names, at least one data record, at most 256 columns and
+at most 250,000 data cells. Results use nullable text in source order.
+Invalid input raises `DatasetValidationError`. Filesystem exceptions such
+as `FileNotFoundError` propagate to the caller.
+
+#### CSV
+
+- Use UTF-8 with or without a byte order mark.
 - Use comma separators and double quotes. No delimiter detection is attempted.
   A semicolon-separated table can appear as a single column.
 - Supply unique, nonblank column names and at least one data record.
   Names are compared exactly. Each record must match the header width.
 - Blank lines outside quoted fields are skipped. Empty fields, including
   quoted empty strings, become missing. Spaces and duplicate rows are kept.
-- Limits are 5 MiB, 256 columns and 250,000 data cells. Python's CSV
-  parser also limits individual field length.
+- Python's CSV parser also limits individual field length.
 
-[load_csv](backend/src/noviq/analytics/csv_loader.py) reads without writing
-to the file. It raises `CsvValidationError` for invalid CSV input and leaves
-filesystem exceptions such as `FileNotFoundError` available to the caller.
+[load_csv](backend/src/noviq/analytics/csv_loader.py) retains the more
+specific `CsvValidationError` for existing callers.
+
+#### JSON
+
+- [load_json](backend/src/noviq/analytics/json_loader.py) expects a UTF-8
+  array of flat objects with identical keys. The first object's key order
+  sets the column order. Duplicate keys, nested objects or arrays, nonfinite
+  constants and JSON Lines are unsupported.
+- `null` becomes missing. An explicit empty string stays present. Booleans
+  become `true` or `false` text. Number tokens retain their original spelling
+  until numeric analysis validates them.
+
+#### Excel
+
+- [load_excel](backend/src/noviq/analytics/excel_loader.py) accepts `.xlsx`.
+  For multiple worksheets specify the exact name with `sheet="Sales"`.
+  Row one must contain text headers. Rows with no values are skipped but
+  count toward the cell budget. Missing trailing cells are padded.
+- Store identifiers such as `007` as text. Numeric display formats are
+  ignored. Dates and times are converted to ISO text. Formulas and error
+  cells in the selected sheet stop the import. Use a separate values-only
+  copy if necessary. Legacy, macro-enabled and encrypted files are unsupported.
+- The archive allows up to 1,000 entries and 32 MiB of declared expanded
+  content. The selected worksheet also has a 32 MiB decoded data text limit.
 
 ## Where to start
 
