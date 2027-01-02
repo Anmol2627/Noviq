@@ -6,9 +6,9 @@ Noviq is a data analysis platform in development. The goal is to ask a question
 about a dataset and get an answer you can trace to the rows, filters and
 calculations that produced it.
 
-**Phase 1.5 · Duplicate detection** — Load and inspect small local CSV files,
-summarize a measurement, count missing values and flag repeated records.
-Web uploads and model integration are planned.
+**Phase 1.6 · Dataset filtering** — Load and inspect small local CSV files,
+check missing and repeated records, and select rows for analysis. Web
+uploads and model integration are planned.
 
 ## Try the CSV loader
 
@@ -207,6 +207,55 @@ copies. Counts cover the entire table. The sample shows the first ten
 matching positions at most, including first occurrences. Positions start
 at zero in the current table and ignore index labels. The detector leaves
 all records intact. Sharing a region alone is no reason to delete a row.
+
+### Filter rows before analysis
+
+Using the same employee table, select the EU records and check how many
+have a known salary of at least 40,000.
+
+```python
+from noviq.analytics.filtering import filter_data
+
+eu = filter_data(frame, "region", "eq", "EU")
+eligible = filter_data(eu, "salary", "gte", 40_000)
+eu_stats = get_statistics(eu, "salary")
+result = {
+    "eu_rows": len(eu),
+    "missing_salaries": eu_stats["missing_count"],
+    "eligible_ids": eligible["id"].tolist(),
+    "mean_known_salary": eu_stats["mean"],
+}
+print(json.dumps(result, allow_nan=False, indent=2))
+```
+
+```json
+{
+  "eu_rows": 2,
+  "missing_salaries": 1,
+  "eligible_ids": ["009"],
+  "mean_known_salary": 50000.0
+}
+```
+
+[filter_data](backend/src/noviq/analytics/filtering.py) applies one condition
+per call. Chaining calls narrows the result to rows meeting both conditions.
+It returns a separate DataFrame with original values, columns, index labels
+and row order. An empty result still has the original schema.
+
+| Operator | Value | Match |
+| --- | --- | --- |
+| `eq`, `ne` | String | Exact text equality or inequality, including case and spaces |
+| `eq`, `ne` | Number | Numeric equality or inequality |
+| `gt`, `gte`, `lt`, `lte` | Number | Greater, greater or equal, less, less or equal |
+| `contains` | Nonempty string | Case-sensitive literal substring |
+| `is_missing`, `not_missing` | Omit | Missing or present cells |
+
+For identifiers, pass text. For example, `"007"` preserves leading zeros
+while a numeric comparison with `7` also matches the text `"007"`.
+Missing cells fail ordinary comparisons, including `ne`. Numeric filters
+validate every present value in the current input before selecting rows.
+An invalid measurement stops the operation. A prior filter can narrow the
+input to the relevant group. Arbitrary expressions are unsupported.
 
 ### Accepted files
 
