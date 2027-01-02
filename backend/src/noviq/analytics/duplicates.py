@@ -18,15 +18,37 @@ class DuplicateReport(TypedDict):
     sample_truncated: bool
 
 
-def detect_duplicates(frame: pd.DataFrame) -> DuplicateReport:
-    """Compare full rows, ignoring index labels and preserving the source.
+def _select_columns(frame: pd.DataFrame, subset: list[str]) -> pd.DataFrame:
+    if not isinstance(subset, list):
+        raise TypeError("subset must be a list of column names.")
+    if not subset or any(
+        not isinstance(name, str) or not name.strip() for name in subset
+    ):
+        raise ValueError("Select one or more nonblank column names.")
+    if len(set(subset)) != len(subset):
+        raise ValueError("Select each column only once.")
+    if any(name not in frame.columns for name in subset):
+        raise ValueError("A selected column was not found.")
 
-    Missing cells match other missing cells in the same position. The sample
-    gives zero-based positions of matching rows, including first occurrences.
+    selected = frame.loc[:, subset]
+    if not selected.columns.is_unique:
+        raise ValueError("A selected column name is ambiguous.")
+    return selected
+
+
+def detect_duplicates(
+    frame: pd.DataFrame, *, subset: list[str] | None = None
+) -> DuplicateReport:
+    """Compare all columns or an explicit selection without modifying the frame.
+
+    Ignore index labels. Missing cells match other missing cells in the same
+    position. The sample gives zero-based positions of matching rows, including
+    first occurrences. A repeated key alone does not prove a duplicate record.
     """
+    selected = frame if subset is None else _select_columns(frame, subset)
     # Mixed missing markers in an object column can compare differently when
     # Pandas switches between single-column and multi-column matching.
-    keys = frame.mask(frame.isna(), pd.NA)
+    keys = selected.mask(selected.isna(), pd.NA)
     matches = keys.duplicated(keep=False)
     matching_rows = int(matches.sum())
     extras = int(keys.duplicated(keep="first").sum())

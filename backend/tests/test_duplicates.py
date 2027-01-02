@@ -77,3 +77,49 @@ def test_bounded_sample_does_not_limit_counts_or_expose_values(size: int) -> Non
     assert report["rows_in_duplicate_groups"] == size
     assert report["extra_copy_count"] == size - 1
     assert "private" not in json.dumps(report)
+
+
+def test_selected_columns_can_repeat_even_when_full_rows_are_unique() -> None:
+    frame = pd.DataFrame(
+        {
+            "order": ["A", "A", "B", "A"],
+            "item": ["pen", "book", "pen", "pen"],
+            "quantity": [2, 2, 3, 1],
+        }
+    )
+    before = frame.copy(deep=True)
+    assert detect_duplicates(frame)["rows_in_duplicate_groups"] == 0
+
+    report = detect_duplicates(frame, subset=["item", "order"])
+
+    assert report["compared_columns"] == ["item", "order"]
+    assert report["sample_row_positions"] == [0, 3]
+    assert report["duplicate_group_count"] == report["extra_copy_count"] == 1
+    assert detect_duplicates(frame, subset=["order"])["extra_copy_count"] == 2
+    pd.testing.assert_frame_equal(frame, before)
+
+
+@pytest.mark.parametrize(
+    ("subset", "message"),
+    [
+        ([], "nonblank"),
+        ([" "], "nonblank"),
+        ([None], "nonblank"),
+        (["id", "id"], "only once"),
+        (["ID"], "not found"),
+        (["id", "unknown"], "not found"),
+    ],
+)
+def test_invalid_keys_never_fall_back_to_full_row_matching(
+    subset: list[str], message: str
+) -> None:
+    with pytest.raises(ValueError, match=message):
+        detect_duplicates(pd.DataFrame(columns=["id"]), subset=subset)
+
+
+def test_rejects_bare_string_and_ambiguous_column() -> None:
+    frame = pd.DataFrame([["a", "b"]], columns=["id", "id"])
+    with pytest.raises(TypeError, match="list"):
+        detect_duplicates(frame, subset="id")
+    with pytest.raises(ValueError, match="ambiguous"):
+        detect_duplicates(frame, subset=["id"])
