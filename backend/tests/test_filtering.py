@@ -1,9 +1,15 @@
 """Row alignment, comparisons and validation for read-only filtering."""
 
+from itertools import product
+from pathlib import Path
+
 import pandas as pd
 import pytest
 
+from noviq.analytics.csv_loader import load_csv
+from noviq.analytics.descriptive import get_statistics
 from noviq.analytics.filtering import FilterOperator, filter_data
+from noviq.analytics.missing_values import check_missing_values
 from noviq.analytics.numeric import NumericColumnError
 
 
@@ -96,3 +102,44 @@ def test_rejects_blank_unknown_and_ambiguous_names() -> None:
     for column in (" ", "ID", "id"):
         with pytest.raises(ValueError):
             filter_data(frame, column, "eq", "A")
+
+
+def test_csv_filters_compose_with_missing_counts_and_statistics(tmp_path: Path) -> None:
+    source = tmp_path / "staff.csv"
+    content = (
+        b"id,team,salary\n"
+        b"001,Engineering,30000\n002,Sales,unknown\n003,Engineering,\n"
+        b"004,Engineering,50000\n005,Sales,90000\n006,Engineering,70000\n"
+    )
+    source.write_bytes(content)
+    frame = load_csv(source)
+    before = frame.copy(deep=True)
+
+    team = filter_data(frame, "team", "eq", "Engineering")
+    summary = get_statistics(team, "salary")
+    assert summary["mean"] == 50_000
+    assert summary["count"] == 3
+    assert (
+        summary["missing_count"]
+        == check_missing_values(team)["missing_cell_count"]
+        == 1
+    )
+
+    eligible = filter_data(team, "salary", "gte", 50_000)
+    assert eligible["id"].tolist() == ["004", "006"]
+    assert get_statistics(eligible, "salary")["mean"] == 60_000
+    assert filter_data(team, "salary", "is_missing")["id"].tolist() == ["003"]
+    with pytest.raises(NumericColumnError):
+        filter_data(frame, "salary", "gte", 50_000)
+    pd.testing.assert_frame_equal(frame, before)
+    assert source.read_bytes() == content
+
+
+def test_numeric_selection_matches_python_for_every_missing_pattern() -> None:
+    values = [-2.5, 0, 9, 10.5, 11, 100]
+    for missing in product([False, True], repeat=len(values)):
+        raw = [None if gap else str(x) for x, gap in zip(values, missing, strict=True)]
+        frame = pd.DataFrame({"x": raw}, dtype="string", index=[1, 1, 4, 2, 1, 3])
+        expected = [i for i, x in enumerate(values) if not missing[i] and x >= 10.5]
+        actual = filter_data(frame, "x", "gte", 10.5)
+        pd.testing.assert_frame_equal(actual, frame.iloc[expected])
