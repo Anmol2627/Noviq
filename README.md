@@ -6,12 +6,12 @@ Noviq is a data analysis platform in development. The goal is to ask a question
 about a dataset and get an answer you can trace to the rows, filters and
 calculations that produced it.
 
-**Phase 1.12 · Local datasets** — Load CSV, Excel and JSON into the same
-analytics engine. Inspect data quality, preview cleaning, filter records,
-measure correlations and compare groups in offline bar charts. The next
-stage connects these tools to FastAPI and a Next.js dashboard.
+**Phase 2.1 · Local API** — Check the FastAPI service and follow a request
+from its response header to a timing event. CSV, Excel and JSON analysis,
+cleaning previews and offline bar charts remain available through Python.
+Dataset endpoints and the Next.js dashboard are planned.
 
-## Try the CSV loader
+## Try the local API
 
 With Git, [uv](https://docs.astral.sh/uv/getting-started/installation/) and
 Python 3.12 available, run these commands from the repository root.
@@ -21,9 +21,22 @@ cd backend
 uv sync --locked
 uv run --locked python -c "import noviq; print(noviq.__version__)"
 uv run --locked pytest -q
+uv run --locked uvicorn noviq.api.main:app --host 127.0.0.1 --port 8000 --no-access-log
 ```
 
 The first sync needs package downloads. No credentials are required.
+Open `http://127.0.0.1:8000/docs`, expand **GET /health**, select
+**Try it out**, then **Execute**. The interactive page loads external
+assets. You can also open `http://127.0.0.1:8000/health` directly.
+
+Expect HTTP 200 and `{"status":"ok","version":"0.1.0"}`. Match the
+`X-Request-ID` response header to the `request_id` in the terminal.
+The service checks its own ability to respond. It reads no datasets.
+Press Ctrl+C to stop the server. Keep it local while access controls
+are under development.
+
+## Try the CSV loader
+
 Run this example in Python from `backend/` using `uv run --locked python`.
 It creates and removes a small synthetic CSV in a temporary directory.
 

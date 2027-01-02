@@ -1,6 +1,37 @@
 # Noviq architecture
 
-## Local dataset analysis in Phase 1.12
+## Local HTTP service
+
+Uvicorn serves the [FastAPI application](../backend/src/noviq/api/main.py)
+on loopback. Its only business route is `GET /health`. FastAPI uses the
+[response type](https://fastapi.tiangolo.com/tutorial/response-model/)
+for validation and OpenAPI documentation. The health response reports
+the installed version and liveness. No database, files or models are needed.
+
+The [ASGI middleware](../backend/src/noviq/api/requests.py) assigns a UUID
+to each HTTP request, stores it on request state and sets `X-Request-ID`
+when the response starts. It measures elapsed application time with a
+monotonic clock until the handler finishes, including streaming and
+background work. This excludes client network latency outside the app.
+The JSON event includes a method from a fixed list or `OTHER`, the route
+template when available, status, outcome and duration in milliseconds.
+Absent templates stay null. Never substitute a raw URL or request body.
+
+| HTTP status | Error code | Meaning |
+| --- | --- | --- |
+| 404 | `not_found` | No matching route |
+| 405 | `method_not_allowed` | Unsupported method, with the router's Allow header |
+| 422 | `invalid_request` | Request validation failed |
+| 500 | `internal_error` | Unexpected failure before the response started |
+
+Each JSON error carries `error` and `request_id`. Other HTTP errors use
+`http_error`. Validation and internal failures use test-only routes in
+the [API suite](../backend/tests/test_api.py). Once headers have been
+sent, a failure can interrupt a stream. The event retains the sent
+status and records the failure separately. Request IDs support correlation
+only. Access checks and persistent run traces are planned.
+
+## Local dataset analysis
 
 The [loader](../backend/src/noviq/analytics/loader.py) is a Python
 function. The caller chooses an authorized local file. A future dataset
@@ -256,7 +287,7 @@ flowchart TD
 
 ### Observability and run replay
 
-The first web endpoints will record request IDs, elapsed time and outcome.
+The HTTP service already records request IDs, elapsed time and outcome.
 The first model and tool integrations will link these requests to runs.
 One trace represents one run. A span records a timed operation, such as
 one tool attempt. A retry gets its own span so failed attempts remain visible.
@@ -308,7 +339,7 @@ currency. Someone asks for the average salary.
    events. Plotly renders chart specifications when a chart is useful.
 
 The local CSV and statistics functions now compute this mean and both
-counts. The API, agent decisions and runtime verification remain planned.
+counts. The analytics endpoints, agent decisions and runtime verification remain planned.
 
 ### Why start with one agent?
 
