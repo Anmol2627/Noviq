@@ -2,6 +2,7 @@
 
 import json
 import math
+from decimal import Decimal
 from pathlib import Path
 from random import Random
 
@@ -9,7 +10,7 @@ import pandas as pd
 import pytest
 
 from noviq.analytics.csv_loader import load_csv
-from noviq.analytics.descriptive import get_statistics
+from noviq.analytics.descriptive import get_statistics, inclusive_quartiles
 from noviq.analytics.numeric import NumericColumnError
 
 
@@ -43,6 +44,19 @@ def test_even_sample_interpolates_quartiles() -> None:
     assert summary["median"] == 3.5
     assert summary["q3"] == 6.5
     assert summary["sample_variance"] == pytest.approx(80 / 3)
+
+
+def test_quartiles_keep_decimal_precision_for_downstream_thresholds() -> None:
+    assert inclusive_quartiles([0.1, 0.2, 0.3, 0.4]) == (
+        Decimal("0.175"),
+        Decimal("0.25"),
+        Decimal("0.325"),
+    )
+
+
+def test_quartiles_do_not_require_representable_variance() -> None:
+    q1, median, q3 = inclusive_quartiles([0, 1e308])
+    assert (float(q1), float(median), float(q3)) == (2.5e307, 5e307, 7.5e307)
 
 
 def test_single_observation_has_undefined_sample_spread() -> None:
