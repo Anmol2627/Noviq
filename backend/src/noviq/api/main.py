@@ -9,7 +9,7 @@ from pydantic import BaseModel
 from starlette.exceptions import HTTPException
 
 from noviq import __version__
-from noviq.api.datasets import router
+from noviq.api import analytics, datasets
 from noviq.api.requests import APIError, RequestLog, http_error, validation_error
 from noviq.workspace import WORKSPACE
 
@@ -30,7 +30,8 @@ def create_app(workspace: Path = WORKSPACE) -> FastAPI:
     app.add_exception_handler(HTTPException, http_error)
     app.add_exception_handler(RequestValidationError, validation_error)
     app.state.workspace = workspace.resolve()
-    app.include_router(router)
+    app.include_router(datasets.router)
+    app.include_router(analytics.router)
 
     @app.get("/health", tags=["Service"])
     async def health() -> Health:

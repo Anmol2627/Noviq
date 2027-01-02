@@ -70,6 +70,30 @@ the locked development dependency httpx2. Run
 without a server. Tests create separate temporary workspaces.
 Add failure probes only to isolated apps created by the test suite.
 
+## Verify the analytics API
+
+From `backend/`, run the model and route tests with temporary workspaces.
+The live demo requires the server and its workspace key.
+
+```sh
+uv run --locked pytest -q tests/test_analysis_models.py tests/test_analytics_api.py -W error
+uv run --locked python examples/analytics_demo.py
+```
+
+Use `application/json` for analytics POST requests. The
+[models](backend/src/noviq/api/analysis_models.py) allow at most eight
+filters, eight grouping columns, 256 characters per selected column name
+and 1,024 characters per filter value. Individual operations can impose
+smaller limits. Aggregates allow 100 groups, charts 20 bars and previews
+20 rows by 20 columns. Use exact names from the schema.
+
+The [route handler](backend/src/noviq/api/analysis_route.py) rejects
+requests over 16 KiB with `413 request_too_large` and results over 128 KiB
+with `422 result_too_large`. Reduce the selection or grouping before retrying.
+Other invalid arguments return `422 invalid_request`. Keep workspace keys
+on the server side of future web integrations. Never log request bodies,
+raw result data or chart payloads.
+
 ## Verify changes
 
 Run from `backend/`. A nonzero exit code means the corresponding check failed.

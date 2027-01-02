@@ -41,7 +41,8 @@ def test_contract(client: TestClient) -> None:
     actions = [
         op
         for path, group in paths.items()
-        if path.startswith("/datasets")
+        if path
+        in {"/datasets", "/datasets/{dataset_id}", "/datasets/{dataset_id}/preview"}
         for op in group.values()
     ]
     assert len(actions) == 5
