@@ -1,11 +1,17 @@
 """Grouped results, key handling and input validation."""
 
 import json
+import sqlite3
+from contextlib import closing
+from pathlib import Path
+from random import Random
 
 import pandas as pd
 import pytest
 
 from noviq.analytics.aggregation import MAX_GROUPS, Operation, group_and_aggregate
+from noviq.analytics.csv_loader import load_csv
+from noviq.analytics.filtering import filter_data
 from noviq.analytics.numeric import NumericColumnError
 
 
@@ -173,3 +179,58 @@ def test_requires_known_operation_and_measurement() -> None:
 def test_nonfinite_keys_cannot_enter_report() -> None:
     with pytest.raises(ValueError, match="finite"):
         group_and_aggregate(pd.DataFrame({"k": [float("inf")]}), "k")
+
+
+def test_filtered_csv_uses_only_selected_rows_and_preserves_source(
+    tmp_path: Path,
+) -> None:
+    source = tmp_path / "orders.csv"
+    content = (
+        b"month,region,sales\nDec,NA,15\nNov,EU,unknown\nDec,EU,\n"
+        b"Dec,NA,\nDec,NA,-5\nDec,,0\n"
+    )
+    source.write_bytes(content)
+    frame = load_csv(source)
+    before = frame.copy(deep=True)
+    december = filter_data(frame, "month", "eq", "Dec")
+    report = group_and_aggregate(december, "region", "sales", "sum")
+    groups = json.loads(json.dumps(report, allow_nan=False))["groups"]
+    assert report["row_count"] == sum(g["row_count"] for g in groups) == 5
+    assert [g["key"]["region"] for g in groups] == ["NA", "EU", None]
+    assert [g["value"] for g in groups] == [10.0, None, 0.0]
+    assert [g["missing_count"] for g in groups] == [1, 1, 0]
+    pd.testing.assert_frame_equal(frame, before)
+    assert source.read_bytes() == content
+
+
+def test_multiple_keys_and_nullable_measurements_match_sqlite() -> None:
+    rng = Random(17)
+    rows = [
+        (
+            rng.choice(["EU", "NA", None]),
+            rng.choice(["A", "B", None]),
+            rng.choice([0, -7, 20, 1, None]),
+        )
+        for _ in range(200)
+    ]
+    rows.append(("EU", "C", None))
+    with closing(sqlite3.connect(":memory:")) as db:
+        db.execute("CREATE TABLE orders (region TEXT, team TEXT, amount INTEGER)")
+        db.executemany("INSERT INTO orders VALUES (?, ?, ?)", rows)
+        expected = db.execute(
+            """SELECT region, team, COUNT(*), COUNT(amount), SUM(amount),
+                      AVG(amount), MIN(amount), MAX(amount)
+               FROM orders GROUP BY region, team ORDER BY MIN(rowid)"""
+        ).fetchall()
+
+    frame = pd.DataFrame(rows, columns=["region", "team", "amount"], dtype="string")
+    for index, operation in enumerate(("count", "sum", "mean", "min", "max"), start=3):
+        report = group_and_aggregate(frame, ["region", "team"], "amount", operation)
+        assert report["group_count"] == len(expected)
+        assert sum(group["row_count"] for group in report["groups"]) == len(rows)
+        for group, row in zip(report["groups"], expected, strict=True):
+            assert group["key"] == {"region": row[0], "team": row[1]}
+            assert group["row_count"] == row[2]
+            assert group["count"] == row[3]
+            assert group["missing_count"] == row[2] - row[3]
+            assert group["value"] == row[index]
