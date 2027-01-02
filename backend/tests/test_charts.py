@@ -1,11 +1,15 @@
 """Check the plotted values, labels and bounds of grouped charts."""
 
 import json
+from html.parser import HTMLParser
+from pathlib import Path
 
 import pandas as pd
 import pytest
 
 from noviq.analytics.aggregation import Operation, group_and_aggregate
+from noviq.analytics.csv_loader import load_csv
+from noviq.analytics.filtering import filter_data
 from noviq.analytics.numeric import NumericColumnError
 from noviq.charts import MAX_BARS, MAX_LABEL_LENGTH, create_chart
 
@@ -96,3 +100,63 @@ def test_rejects_invalid_requests_and_bad_measurements() -> None:
     with pytest.raises(NumericColumnError) as error:
         create_chart(frame, "k", "v", operation="sum")
     assert "private" not in str(error.value)
+
+
+def test_labels_are_literal_and_do_not_control_hover_formatting() -> None:
+    frame = pd.DataFrame(
+        {"<area>": ["<b>North</b>", "A & B", "%{x}"], "cost <tax>": [1, 2, 3]}
+    )
+    chart = create_chart(frame, "<area>", "cost <tax>", operation="mean")
+    assert list(chart.layout.yaxis.ticktext) == [
+        "&lt;b&gt;North&lt;/b&gt;",
+        "A &amp; B",
+        "%{x}",
+    ]
+    assert chart.layout.yaxis.title.text == "&lt;area&gt;"
+    assert chart.layout.xaxis.title.text == "Mean of cost &lt;tax&gt;"
+    assert "%{x}" not in chart.data[0].hovertemplate
+    assert "<b>North</b>" not in chart.to_html(include_plotlyjs=False)
+
+
+class _ScriptCheck(HTMLParser):
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag == "script":
+            assert "src" not in dict(attrs)
+
+
+def test_filtered_csv_to_standalone_html_contains_only_chart_data(
+    tmp_path: Path,
+) -> None:
+    source = tmp_path / "sales.csv"
+    content = (
+        b"month,region,net sales,note\nDec,North,4200,internal-only\n"
+        b"Nov,Excluded,unknown,\nDec,South,5100,\nDec,West,3600,\n"
+        b"Dec,North,2600,\nDec,Central,0,\nDec,Coastal,-850,\nDec,East,,\nDec,South,,\n"
+    )
+    source.write_bytes(content)
+    frame = load_csv(source)
+    before = frame.copy(deep=True)
+    sales = filter_data(frame, "month", "eq", "Dec")
+    chart = create_chart(sales, "region", "net sales", operation="sum")
+    spec = json.loads(chart.to_json())
+    assert spec["data"][0]["x"] == [6800, 5100, 3600, 0, -850, None]
+    assert spec["layout"]["yaxis"]["ticktext"] == [
+        "North",
+        "South",
+        "West",
+        "Central",
+        "Coastal",
+        "East",
+    ]
+    assert spec["data"][0]["customdata"][1] == ["South", "5,100", 1, 2]
+    assert "Excluded" not in chart.to_json()
+    output = tmp_path / "sales.html"
+    chart.write_html(output, include_plotlyjs=True, auto_open=False)
+    html = output.read_text(encoding="utf-8")
+    parser = _ScriptCheck()
+    parser.feed(html)
+    parser.close()
+    assert "Plotly.newPlot" in html and "plotly.js v" in html.lower()
+    assert "internal-only" not in html
+    pd.testing.assert_frame_equal(frame, before)
+    assert source.read_bytes() == content
