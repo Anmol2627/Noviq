@@ -1,6 +1,6 @@
 # Noviq architecture
 
-## Local CSV analysis in Phase 1.3
+## Local CSV analysis in Phase 1.4
 
 The [loader](../backend/src/noviq/analytics/csv_loader.py) is a Python
 function. The caller chooses an authorized local file. A future dataset
@@ -14,6 +14,9 @@ flowchart LR
     Parse --> Check[Check header, record widths and limits]
     Check --> Table[Pandas DataFrame with nullable strings]
     Table --> Inspect[Dimensions and ordered column metadata]
+    Table --> Mask[Boolean mask of missing cells]
+    Mask --> Counts[Column counts and percentages]
+    Mask --> Affected[Rows with any missing cell]
     Table --> Slice[First rows and columns]
     Slice --> Preview[Display strings, nulls and truncation flags]
     Table --> Select[Full selected column]
@@ -33,6 +36,13 @@ slices by position before formatting individual values. Its row arrays align
 with a separate list of labels, so identically shortened labels cannot cause
 one cell to replace another. Neither operation changes the source table.
 Both produce dictionaries that can be serialized with Python's JSON library.
+
+[Missing value analysis](../backend/src/noviq/analytics/missing_values.py)
+reads the full table once to build a temporary Boolean mask. Summing down
+each column counts missing fields. Checking whether each row has any gaps
+counts affected rows once, even when multiple fields are missing. The result
+contains column names and aggregates only. No cell values or row indices
+are returned. The mask requires space proportional to the number of cells.
 
 [Numeric selection](../backend/src/noviq/analytics/numeric.py) makes a
 separate list of finite measurements. Missing cells are excluded and counted.

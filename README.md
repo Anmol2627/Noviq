@@ -6,9 +6,9 @@ Noviq is a data analysis platform in development. The goal is to ask a question
 about a dataset and get an answer you can trace to the rows, filters and
 calculations that produced it.
 
-**Phase 1.3 · Descriptive statistics** — Load, inspect and preview small
-local CSV files. Summarize a selected numeric column while keeping the
-source unchanged. Web uploads and model integration are planned.
+**Phase 1.4 · Missing value analysis** — Load, inspect and preview small
+local CSV files. Measure missing data across the table and summarize a
+selected numeric column. Web uploads and model integration are planned.
 
 ## Try the CSV loader
 
@@ -135,6 +135,41 @@ print(json.dumps(summary, allow_nan=False, indent=2))
   Sample variance uses `count - 1`. With one measurement both sample
   spread fields are `null`. With repeated identical measurements both
   are zero. An unrepresentable variance raises `NumericColumnError`.
+
+### Check missing values across the table
+
+Use the same three-row employee table. The region code `NA` counts as
+present. One salary is missing.
+
+```python
+from noviq.analytics.missing_values import check_missing_values
+
+report = check_missing_values(frame)
+print(json.dumps(report, allow_nan=False, indent=2))
+```
+
+```json
+{
+  "row_count": 3,
+  "rows_with_missing": 1,
+  "missing_cell_count": 1,
+  "columns": [
+    {"name": "id", "missing_count": 0, "missing_percentage": 0.0},
+    {"name": "region", "missing_count": 0, "missing_percentage": 0.0},
+    {"name": "salary", "missing_count": 1, "missing_percentage": 33.333333333333336}
+  ]
+}
+```
+
+Each column's percentage uses all rows as the denominator. With zero rows,
+the counts are zero and percentages are `null`. A row with two missing
+fields contributes two missing cells and one affected row.
+
+The [report](backend/src/noviq/analytics/missing_values.py) counts Pandas
+missing markers. The CSV loader turns empty fields into missing markers.
+Text such as `NULL`, whitespace and numeric zero remain present. A present
+value can still be invalid for a calculation. The check leaves data intact
+and does not determine why values are missing.
 
 ### Accepted files
 
