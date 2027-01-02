@@ -25,11 +25,28 @@ or `uploads/`. Ignore rules cannot detect sensitive content elsewhere.
 ## Run the API
 
 From `backend/`, run the [FastAPI app](backend/src/noviq/api/main.py)
-on the loopback interface only.
+on the loopback interface only. Initialize the local workspace under the
+same OS account and working directory as the server and the example client.
 
 ```sh
+uv run --locked python -m noviq.workspace
 uv run --locked uvicorn noviq.api.main:app --host 127.0.0.1 --port 8000 --no-access-log
 ```
+
+The [initializer](backend/src/noviq/workspace.py) creates
+`uploads/workspace.key` once and never prints it. The first authorized
+dataset operation creates `uploads/datasets.sqlite3`. The database holds
+original bytes in cleartext. Protect this directory with OS permissions.
+Keep keys out of URLs, shell history, screenshots, logs and version control.
+If dataset routes return 401, check the current directory, the account's
+read access and the Authorization header. Health requires no key.
+
+From another terminal, run `uv run --locked python examples/dataset_demo.py`.
+The [demo](backend/examples/dataset_demo.py) uses the local HTTP client
+and reads the bearer key directly from disk. For a custom upload send
+`multipart/form-data` with exactly one file named `file`. Include the
+exact worksheet name in the optional text field `sheet` for a workbook
+with multiple worksheets. Use the returned UUID for subsequent calls.
 
 Use `--reload --reload-dir src` during local editing. Stop with Ctrl+C.
 Keep [Uvicorn access logging](https://uvicorn.dev/settings/#logging)
@@ -49,7 +66,8 @@ $response.Headers['X-Request-ID']
 Use `/openapi.json` for the machine-readable schema and `/docs` for Swagger UI.
 The [API tests](backend/tests/test_api.py) use FastAPI's TestClient with
 the locked development dependency httpx2. Run
-`uv run --locked pytest -q tests/test_api.py -W error` without a server.
+`uv run --locked pytest -q tests/test_api.py tests/test_dataset_api.py tests/test_datasets.py -W error`
+without a server. Tests create separate temporary workspaces.
 Add failure probes only to isolated apps created by the test suite.
 
 ## Verify changes

@@ -30,8 +30,10 @@
   and JSON records. Verify consistent analytics across all three formats.
 - [x] **2.1 · FastAPI foundation** — Start the local API, test health
   and error responses and capture request IDs, durations and outcomes.
-- [ ] **2.2 · Dataset upload and management** — Accept bounded uploads,
+- [x] **2.2 · Dataset upload and management** — Accept bounded uploads,
   preserve originals and check access before resolving dataset IDs.
+- [ ] **2.3 · Analytics endpoints** — Run typed, read-only requests on
+  authorized datasets and compare results with direct Python calls.
 
 ## Delivery sequence
 
