@@ -1,10 +1,14 @@
 """Duplicate counts, comparison rules and sample bounds."""
 
 import json
+from collections import Counter
+from itertools import product
+from pathlib import Path
 
 import pandas as pd
 import pytest
 
+from noviq.analytics.csv_loader import load_csv
 from noviq.analytics.duplicates import detect_duplicates
 
 
@@ -123,3 +127,42 @@ def test_rejects_bare_string_and_ambiguous_column() -> None:
         detect_duplicates(frame, subset="id")
     with pytest.raises(ValueError, match="ambiguous"):
         detect_duplicates(frame, subset=["id"])
+
+
+def test_csv_matching_preserves_codes_missing_fields_and_source(tmp_path: Path) -> None:
+    source = tmp_path / "orders.csv"
+    content = (
+        b"order,item,price\n"
+        b'007,"Pen, blue",\n007,"Pen, blue",""\n007,"Pen, blue",NA\n'
+        b'7,"Pen, blue",\n007,"pen, blue",\n007,"Pen, blue ",\n'
+    )
+    source.write_bytes(content)
+    frame = load_csv(source)
+    before = frame.copy(deep=True)
+
+    full = detect_duplicates(frame)
+    by_item = detect_duplicates(frame, subset=["order", "item"])
+    by_price = detect_duplicates(frame, subset=["price"])
+
+    assert full["sample_row_positions"] == [0, 1]
+    assert by_item["sample_row_positions"] == [0, 1, 2]
+    assert by_price["sample_row_positions"] == [0, 1, 3, 4, 5]
+    assert by_price["extra_copy_count"] == 4
+    pd.testing.assert_frame_equal(frame, before)
+    assert source.read_bytes() == content
+
+
+def test_every_four_row_pattern_matches_independent_tuple_counts() -> None:
+    choices = [("A", None), ("A", "NA"), ("B", None), ("B", "NA")]
+    for rows in product(choices, repeat=4):
+        frame = pd.DataFrame(rows, columns=["item", "code"], dtype="string")
+        report = detect_duplicates(frame)
+        frequencies = Counter(rows)
+        positions = [i for i, row in enumerate(rows) if frequencies[row] > 1]
+
+        assert report["duplicate_group_count"] == sum(
+            count > 1 for count in frequencies.values()
+        )
+        assert report["extra_copy_count"] == len(rows) - len(frequencies)
+        assert report["rows_in_duplicate_groups"] == len(positions)
+        assert report["sample_row_positions"] == positions
