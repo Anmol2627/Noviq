@@ -1,6 +1,6 @@
 # Noviq architecture
 
-## Local CSV analysis in Phase 1.6
+## Local CSV analysis in Phase 1.7
 
 The [loader](../backend/src/noviq/analytics/csv_loader.py) is a Python
 function. The caller chooses an authorized local file. A future dataset
@@ -27,6 +27,14 @@ flowchart LR
     Filter --> Compare[One Boolean decision per row]
     Compare --> Subset[Copy matching rows]
     Subset --> Select
+    Table --> Group[Validate keys and requested operation]
+    Subset --> Group
+    Group -->|Numeric| Measure[Validate aligned measurements]
+    Measure -->|Invalid| Error
+    Measure -->|Valid| Partition[Group observed rows including missing keys]
+    Group -->|Count| Partition
+    Partition --> Limit[Reject more than 100 groups]
+    Limit --> Results[Per-group counts and requested value]
     Select --> Validate[Separate missing cells and validate measurements]
     Validate -->|Valid| Summary[Counts, center, quartiles and sample spread]
     Validate -->|Invalid| Error[NumericColumnError]
@@ -69,9 +77,23 @@ input rows, so any future agent interface must bound what it exposes.
 
 [Numeric conversion](../backend/src/noviq/analytics/numeric.py) validates
 measurements in a temporary nullable Series with the original index. Filters
-need all positions, including missing ones. Statistics drop the missing
-positions only after conversion. Both paths reject invalid present values.
+and grouped calculations need all positions, including missing ones.
+Statistics drop missing positions only after conversion. Each path rejects
+invalid present measurements.
 The caller chooses a meaningful measurement and must establish its units.
+
+[Grouped aggregation](../backend/src/noviq/analytics/aggregation.py) accepts
+the full table or a filtered subset. Pandas groups aligned values by the
+selected columns in first-seen order. Missing keys stay in the partition,
+so group sizes sum to the input row count. Each numeric result uses only
+present measurements within its group. A group without measurements keeps
+its key and counts and has a null numeric result.
+
+The 100-group limit bounds the number of output records. Pandas still
+processes the input to identify the groups. Keys retain their full labels,
+so a future tool interface must check access and bound the serialized size.
+The [tests](../backend/tests/test_aggregation.py) compare counts, sums,
+means and extrema with an independent SQLite query on synthetic rows.
 
 [Descriptive statistics](../backend/src/noviq/analytics/descriptive.py)
 uses Python's statistics module for the mean, inclusive quartiles and

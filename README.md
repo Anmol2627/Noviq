@@ -6,8 +6,8 @@ Noviq is a data analysis platform in development. The goal is to ask a question
 about a dataset and get an answer you can trace to the rows, filters and
 calculations that produced it.
 
-**Phase 1.6 · Dataset filtering** — Load and inspect small local CSV files,
-check missing and repeated records, and select rows for analysis. Web
+**Phase 1.7 · Grouped aggregation** — Load and inspect small local CSV files,
+check missing and repeated records, filter rows and compare groups. Web
 uploads and model integration are planned.
 
 ## Try the CSV loader
@@ -256,6 +256,45 @@ Missing cells fail ordinary comparisons, including `ne`. Numeric filters
 validate every present value in the current input before selecting rows.
 An invalid measurement stops the operation. A prior filter can narrow the
 input to the relevant group. Arbitrary expressions are unsupported.
+
+### Compare salaries by region
+
+Use the original employee table to compare regions. The EU has two employees
+and one known salary. Its mean uses that single measurement.
+
+```python
+from noviq.analytics.aggregation import group_and_aggregate
+
+regional = group_and_aggregate(frame, "region", "salary", operation="mean")
+print(json.dumps(regional, allow_nan=False, indent=2))
+```
+
+```json
+{
+  "group_by": ["region"],
+  "value_column": "salary",
+  "operation": "mean",
+  "row_count": 3,
+  "group_count": 2,
+  "groups": [
+    {"key": {"region": "NA"}, "row_count": 1, "count": 1, "missing_count": 0, "value": 30000.0},
+    {"key": {"region": "EU"}, "row_count": 2, "count": 1, "missing_count": 1, "value": 50000.0}
+  ]
+}
+```
+
+- [group_and_aggregate](backend/src/noviq/analytics/aggregation.py) accepts
+  one key column or a list of distinct columns. Each observed combination
+  appears once, in first-seen order. Missing keys appear as `null`.
+- The default `count` includes every row. Supply a value column to count
+  only present cells. Each group's `count` plus `missing_count` equals
+  its `row_count`. The requested result is in `value`.
+- `sum`, `mean`, `median`, `min` and `max` require a numeric measurement.
+  Invalid present values stop the report. With no measurements, even
+  `sum` returns `null`. A recorded zero counts as a measurement.
+- An empty selection produces no groups. More than 100 groups raises an
+  error. Filter first or choose fewer keys. Group labels are returned in
+  full and may contain sensitive data.
 
 ### Accepted files
 
