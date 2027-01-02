@@ -24,22 +24,45 @@
   bounded sample of flagged positions without modifying observations.
 - [x] **1.10 · Basic chart generation** — Render a horizontal Plotly bar
   chart from validated groups and verify labels, values and offline export.
-- [ ] **1.11 · Cleaning previews** — Show proposed changes and affected
-  rows while preserving the original data.
+- [x] **1.11 · Cleaning previews** — Preview row removals and text edits
+  with affected counts and bounded samples. Preserve the original data.
+- [ ] **1.12 · Excel and JSON ingestion** — Load bounded local workbooks
+  and JSON records into the analytics engine. Test fidelity and invalid input.
 
-## Remaining phases
+## Delivery sequence
 
-| Phase | Outcome to demonstrate |
+After local ingestion, build the dashboard around working Python tools.
+Verify each new feature against the backend and in the browser. The
+following stages are planned.
+
+| Stage | Outcome to demonstrate |
 | --- | --- |
-| 1 · Core analytics | Preview cleaning on known data. Add Excel and JSON after CSV. |
-| 2 · Tool calling | Select a free provider after checking its limits. Validate structured requests, run real Python tools from a terminal and track usage. |
-| 3 · Single agent | Use LangGraph for state, memory, tool observations, recovery, limits and termination. Preserve this baseline. |
-| 4 · MCP | Discover and call the same tools through a local server. Verify access checks and measure overhead separately. |
-| 5 · Multi-agent | Build supervisor routing, preparation, analysis, visualization and validation in sequence. Test handoffs, corrections and bounded runs in the terminal. Parallelize only independent work. |
-| 6 · API | Verify dataset access, persistent sessions, runs, cancellation, event streaming and errors through FastAPI. |
-| 7 · Browser | Connect Next.js to the API for uploads, questions, data exploration, charts and a live execution graph backed by actual events. |
-| 8 · Advanced analysis | Add exploratory analysis, approved cleaning, statistical tests, basic predictive models and downloadable reports. |
-| 9 · Evaluation | Compare prompting, direct tools, one agent and a team on known answers. Report correctness, recovery, cost and latency under comparable conditions. |
-| 10 · Release readiness | Run end-to-end checks and CI, review access and resource limits, document a reproducible local setup and evaluate free hosting. Publication requires authorization. |
+| A · Core analytics | Finish Excel and JSON ingestion after the CSV workflow. |
+| B · Web application | Connect FastAPI and Next.js to existing tools. Verify authorized uploads, dataset exploration, charts and quality reports with real data. |
+| C · Visualization | Complete vertical and horizontal bars, lines, scatter plots, histograms, box plots, correlation heatmaps and suitable donut charts. Add a chart builder and exports. |
+| D · Tool calling and single agent | Check free provider limits, validate tool requests and trace calls from the first integration. Build a LangGraph baseline with history, budgets, recovery, cancellation and streamed chat. Keep terminal tests. |
+| E · MCP and multi-agent workflows | Check access and measure local MCP overhead. Add supervisor routing, preparation, analysis, visualization and validation. Test handoffs and retries. Drive a live execution graph from real events. |
+| F · Advanced analysis and release | Add approved cleaning, exploratory analysis, statistical tests, basic prediction and reports. Compare approaches, run end-to-end checks and CI, review resource limits and assess free hosting. Deployment requires separate authorization. |
+
+### Dashboard milestones
+
+- **2.1–2.3** — FastAPI setup, dataset upload and management, then typed
+  endpoints for existing analytics. Track request IDs, durations and outcomes.
+- **2.4–2.6** — Next.js with TypeScript, a design system and workspace navigation.
+- **2.7–2.8** — Connect upload and exploration, then interactive analytics
+  and data quality views. Verify changes against the same local dataset.
+
+### Observability and evaluation
+
+- **D** — Persist a trace for each run. Connect model calls, tool attempts
+  and validation steps to their parents. Test success, failure, retry and
+  cancellation paths with known tasks.
+- **E** — Extend the same trace through agent handoffs and MCP. Inspect
+  durations, errors and token usage when available. Verify that a saved
+  trace reconstructs the live graph after reconnecting.
+- **F** — Compare direct prompting, direct tools, the single agent and the
+  team on matched inputs. Report correctness, recovery, latency and usage
+  with sample sizes and reproducible run references. See the
+  [planned architecture](docs/architecture.md) for trace boundaries.
 
 Tests and documentation accompany each milestone. Benchmark results are pending.
