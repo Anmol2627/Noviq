@@ -1,6 +1,6 @@
 # Noviq architecture
 
-## Local CSV analysis in Phase 1.10
+## Local CSV analysis in Phase 1.11
 
 The [loader](../backend/src/noviq/analytics/csv_loader.py) is a Python
 function. The caller chooses an authorized local file. A future dataset
@@ -27,6 +27,10 @@ flowchart LR
     Filter --> Compare[One Boolean decision per row]
     Compare --> Subset[Copy matching rows]
     Subset --> Select
+    Table --> Proposal[Validate one cleaning proposal]
+    Subset --> Proposal
+    Proposal --> AffectedRows[Mark affected rows in input order]
+    AffectedRows --> Impact[Projected size and bounded sample]
     Table --> Group[Validate keys and requested operation]
     Subset --> Group
     Group -->|Numeric| Measure[Validate aligned measurements]
@@ -141,6 +145,22 @@ linear correlation while reducing the risk of overflow and loss of precision.
 Python's [statistics.correlation](https://docs.python.org/3.12/library/statistics.html#statistics.correlation)
 computes the coefficient. The [tests](../backend/tests/test_correlation.py)
 use hand-calculated results, extreme scales and a separate Pandas comparison.
+
+### Read-only cleaning previews
+
+[Cleaning previews](../backend/src/noviq/analytics/cleaning.py) evaluate
+one explicit operation on a full or filtered table. The duplicate detector
+and preview share the same missing-marker rules. The detector reports all
+matches. The preview marks only later copies of complete rows. A missing
+value proposal checks one named column. Text edits use a temporary nullable
+series and compare full values before shortening the display sample.
+
+The response contains projected totals, up to ten affected row positions
+and up to 100 characters per sampled text value. Positions refer to the
+current ordering. A later approval workflow must bind the complete operation
+and its arguments to an authorized dataset version. A sample cannot be used
+as an edit list. Applying a change will require separate approval and must
+preserve the source version.
 
 ### Chart generation
 
