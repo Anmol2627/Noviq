@@ -1,6 +1,8 @@
 """Cleaning previews must describe impact without altering source data."""
 
 import json
+from itertools import product
+from pathlib import Path
 
 import pandas as pd
 import pytest
@@ -10,6 +12,9 @@ from noviq.analytics.cleaning import (
     CleaningOperation,
     preview_cleaning,
 )
+from noviq.analytics.csv_loader import load_csv
+from noviq.analytics.duplicates import detect_duplicates
+from noviq.analytics.filtering import filter_data
 from noviq.analytics.profiling import MAX_TEXT_LENGTH
 
 
@@ -140,3 +145,68 @@ def test_invalid_options_do_not_fall_back_to_another_operation() -> None:
     for column in (None, " ", "unknown", "x", "x" * (MAX_TEXT_LENGTH + 1)):
         with pytest.raises(ValueError):
             preview_cleaning(frame, "drop_missing", column=column)
+
+
+def test_filtered_csv_previews_are_independent_and_preserve_both_tables(
+    tmp_path: Path,
+) -> None:
+    source = tmp_path / "contacts.csv"
+    content = (
+        b"id,team,city,note\n001,A, Pune ,private\n002,B,,hidden\n"
+        b"003,A,,private\n001,A, Pune ,private\n004,A,NA,private\n"
+    )
+    source.write_bytes(content)
+    frame = load_csv(source)
+    original = frame.copy(deep=True)
+    team = filter_data(frame, "team", "eq", "A")
+    before = team.copy(deep=True)
+    duplicates = preview_cleaning(team, "drop_duplicates")
+    missing = preview_cleaning(team, "drop_missing", column="city")
+    fill = preview_cleaning(team, "fill_missing", column="city", replacement="Unknown")
+    trim = preview_cleaning(team, "trim_whitespace", column="city")
+    assert duplicates["sample"] == [{"row_position": 2}]
+    assert (
+        duplicates["affected_row_count"] == detect_duplicates(team)["extra_copy_count"]
+    )
+    assert missing["sample"] == [{"row_position": 1}]
+    assert fill["sample"] == [{"row_position": 1, "before": None, "after": "Unknown"}]
+    assert [item["row_position"] for item in trim["sample"]] == [0, 2]
+    for report in (duplicates, missing, fill, trim):
+        assert not report["applied"]
+        assert report["row_count_before"] == 4
+        assert "private" not in json.dumps(report, allow_nan=False)
+    pd.testing.assert_frame_equal(team, before)
+    pd.testing.assert_frame_equal(frame, original)
+    assert source.read_bytes() == content
+
+
+def test_previews_match_transformations_on_disposable_tables() -> None:
+    for values in product([None, "NA", " A ", "A"], repeat=3):
+        frame = pd.DataFrame({"x": values}, dtype="string")
+        before = frame.copy(deep=True)
+        for operation, result in (
+            ("drop_duplicates", before.drop_duplicates()),
+            ("drop_missing", before.dropna(subset=["x"])),
+        ):
+            column = None if operation == "drop_duplicates" else "x"
+            report = preview_cleaning(frame, operation, column=column)
+            removed = before.index.difference(result.index).tolist()
+            assert report["row_count_after"] == len(result)
+            assert report["affected_row_count"] == len(removed)
+            assert [row["row_position"] for row in report["sample"]] == removed
+
+        for operation, result in (
+            ("trim_whitespace", before["x"].str.strip()),
+            ("fill_missing", before["x"].fillna("Unknown")),
+        ):
+            replacement = "Unknown" if operation == "fill_missing" else None
+            report = preview_cleaning(
+                frame, operation, column="x", replacement=replacement
+            )
+            projected = before["x"].copy()
+            for edit in report["sample"]:
+                projected.iloc[edit["row_position"]] = edit["after"]
+            pd.testing.assert_series_equal(projected, result)
+            assert report["affected_row_count"] == len(report["sample"])
+            assert report["row_count_after"] == len(before)
+        pd.testing.assert_frame_equal(frame, before)
