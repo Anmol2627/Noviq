@@ -3,13 +3,19 @@
 import pandas as pd
 import pytest
 
-from noviq.analytics.numeric import NumericColumnError, numeric_series, numeric_values
+from noviq.analytics.numeric import (
+    NumericColumnError,
+    numeric_column,
+    numeric_series,
+    numeric_values,
+)
 
 
 def test_numeric_series_preserves_positions_and_repeated_labels() -> None:
     raw = pd.Series([" 2 ", None, "-3e1"], index=[9, 5, 9], dtype="string", name="x")
     expected = pd.Series([2.0, None, -30.0], index=raw.index, dtype="Float64", name="x")
     pd.testing.assert_series_equal(numeric_series(raw), expected)
+    pd.testing.assert_series_equal(numeric_column(raw.to_frame(), "x"), expected)
     assert numeric_values(raw.to_frame(), "x") == [2.0, -30.0]
 
 
@@ -77,5 +83,9 @@ def test_rejects_missing_or_ambiguous_column() -> None:
 
 @pytest.mark.parametrize("values", [[], [None, pd.NA]])
 def test_rejects_absent_measurements(values: list[object]) -> None:
+    frame = pd.DataFrame({"x": values})
+    aligned = numeric_column(frame, "x")
+    assert len(aligned) == len(values)
+    assert aligned.isna().all()
     with pytest.raises(NumericColumnError, match="no non-missing"):
-        numeric_values(pd.DataFrame({"x": values}), "x")
+        numeric_values(frame, "x")

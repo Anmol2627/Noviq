@@ -42,12 +42,8 @@ def numeric_series(series: pd.Series) -> pd.Series:
     return converted
 
 
-def numeric_values(frame: pd.DataFrame, column: str) -> list[float]:
-    """Return finite measurements in row order, excluding only missing cells.
-
-    Reject the whole selection if conversion would silently discard a present
-    value or change its decimal representation on a float round trip.
-    """
+def numeric_column(frame: pd.DataFrame, column: str) -> pd.Series:
+    """Select one validated measurement column, retaining missing positions."""
     if not isinstance(column, str) or not column.strip():
         raise NumericColumnError("Choose a nonblank column name.")
     if column not in frame.columns:
@@ -56,7 +52,12 @@ def numeric_values(frame: pd.DataFrame, column: str) -> list[float]:
     if not isinstance(series, pd.Series):
         raise NumericColumnError("Column name is ambiguous.")
 
-    present = numeric_series(series).dropna()
+    return numeric_series(series)
+
+
+def numeric_values(frame: pd.DataFrame, column: str) -> list[float]:
+    """Return finite measurements in row order, excluding only missing cells."""
+    present = numeric_column(frame, column).dropna()
     if present.empty:
         raise NumericColumnError("Column has no non-missing values.")
     return present.tolist()
