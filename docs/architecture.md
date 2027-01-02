@@ -1,6 +1,6 @@
 # Noviq architecture
 
-## Local CSV analysis in Phase 1.9
+## Local CSV analysis in Phase 1.10
 
 The [loader](../backend/src/noviq/analytics/csv_loader.py) is a Python
 function. The caller chooses an authorized local file. A future dataset
@@ -35,6 +35,10 @@ flowchart LR
     Group -->|Count| Partition
     Partition --> Limit[Reject more than 100 groups]
     Limit --> Results[Per-group counts and requested value]
+    Results --> Chart[Validate category labels and chart limits]
+    Chart --> Figure[Plotly horizontal bar chart]
+    Figure --> Spec[JSON specification]
+    Figure --> Export[Caller writes offline HTML]
     Select --> Validate[Separate missing cells and validate measurements]
     Validate -->|Valid| Summary[Counts, center, quartiles and sample spread]
     Validate -->|Present values| Quartiles[Inclusive Q1 and Q3]
@@ -137,6 +141,25 @@ linear correlation while reducing the risk of overflow and loss of precision.
 Python's [statistics.correlation](https://docs.python.org/3.12/library/statistics.html#statistics.correlation)
 computes the coefficient. The [tests](../backend/tests/test_correlation.py)
 use hand-calculated results, extreme scales and a separate Pandas comparison.
+
+### Chart generation
+
+[create_chart](../backend/src/noviq/charts.py) calls grouped aggregation
+on the full or filtered table. The analytics package stays independent of
+Plotly. Each group supplies one bar value, a category label and counts for
+the hover details. Numeric row positions keep identifiers like `007` and
+`7` distinct. The value axis includes zero. Separate labels show zero and
+missing results even when neither draws a visible bar.
+
+The chart accepts at most 20 groups and 40 characters per source label.
+It rejects ambiguous labels and never silently samples categories. Dataset
+text is escaped for display and the hover template is fixed. The caller
+controls export. A future API must authorize access to the dataset and
+the resulting artifact. A Plotly specification contains plotted data.
+
+The [chart tests](../backend/tests/test_charts.py) verify trace values and
+axis labels against known data, contributor counts, strict JSON encoding,
+filtered CSV integrity and the absence of external script tags in offline HTML.
 
 ## Development checks
 

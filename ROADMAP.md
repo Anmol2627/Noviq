@@ -22,14 +22,16 @@
   complete pairs and report excluded rows and undefined results.
 - [x] **1.9 · Outlier detection** — Report IQR fences, counts and a
   bounded sample of flagged positions without modifying observations.
-- [ ] **1.10 · Basic chart generation** — Render a chart from validated
-  data and verify its labels and plotted values against the input.
+- [x] **1.10 · Basic chart generation** — Render a horizontal Plotly bar
+  chart from validated groups and verify labels, values and offline export.
+- [ ] **1.11 · Cleaning previews** — Show proposed changes and affected
+  rows while preserving the original data.
 
 ## Remaining phases
 
 | Phase | Outcome to demonstrate |
 | --- | --- |
-| 1 · Core analytics | Chart and preview cleaning on known data. Add Excel and JSON after CSV. |
+| 1 · Core analytics | Preview cleaning on known data. Add Excel and JSON after CSV. |
 | 2 · Tool calling | Select a free provider after checking its limits. Validate structured requests, run real Python tools from a terminal and track usage. |
 | 3 · Single agent | Use LangGraph for state, memory, tool observations, recovery, limits and termination. Preserve this baseline. |
 | 4 · MCP | Discover and call the same tools through a local server. Verify access checks and measure overhead separately. |

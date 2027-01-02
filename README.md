@@ -6,9 +6,10 @@ Noviq is a data analysis platform in development. The goal is to ask a question
 about a dataset and get an answer you can trace to the rows, filters and
 calculations that produced it.
 
-**Phase 1.9 · Outlier detection** — Inspect small local CSV files for missing
-values, repeated rows and unusual measurements. Filter rows, compare groups
-and measure linear relationships. Web uploads and model integration are planned.
+**Phase 1.10 · Basic charts** — Inspect small local CSV files for missing
+values, duplicates and outliers. Filter rows, measure linear relationships
+and compare groups in interactive offline bar charts. Web uploads and
+model integration are planned.
 
 ## Try the CSV loader
 
@@ -403,6 +404,63 @@ places the fences six minutes below Q1 and above Q3 here. The 4- and
 - When Q1 equals Q3, both fences equal that value. Every different
   measurement is flagged. Review small, skewed or heavily repeated samples
   carefully. An unusual delivery can be genuine. No row is changed or removed.
+
+### Chart net sales by region
+
+Run this example from `backend/` after syncing the locked dependencies.
+It writes a self-contained chart to the ignored `reports/` directory.
+Open `noviq-sales.html` in a browser and hover over South to see how many
+rows contributed to its total. Running it again replaces the example file.
+
+```python
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from noviq.analytics.csv_loader import load_csv
+from noviq.charts import create_chart
+
+with TemporaryDirectory(dir=".") as folder:
+    source = Path(folder) / "sales.csv"
+    source.write_bytes(
+        b"region,net sales\nNorth,4200\nSouth,5100\nWest,3600\n"
+        b"North,2600\nCentral,0\nCoastal,-850\nEast,\nSouth,\n"
+    )
+    sales = load_csv(source)
+
+chart = create_chart(sales, "region", "net sales", operation="sum")
+output = Path("../reports/noviq-sales.html")
+output.parent.mkdir(exist_ok=True)
+chart.write_html(output, include_plotlyjs=True, auto_open=False, config={"displaylogo": False})
+comparison = {
+    "categories": list(chart.layout.yaxis.ticktext),
+    "values": list(chart.data[0].x),
+}
+print(json.dumps(comparison, allow_nan=False, indent=2))
+```
+
+```json
+{
+  "categories": ["North", "South", "West", "Central", "Coastal", "East"],
+  "values": [6800.0, 5100.0, 3600.0, 0.0, -850.0, null]
+}
+```
+
+North contributes two sales of 4,200 and 2,600. South has one known sale
+and one missing value. Central recorded zero. Coastal's negative total
+extends left of zero. East has no known sales and displays **No data**.
+
+- [create_chart](backend/src/noviq/charts.py) returns a Plotly figure.
+  It accepts one category column and the same operations as grouped
+  aggregation. The default counts rows. Pass a measurement to count
+  present values or use `sum`, `mean`, `median`, `min` or `max`.
+- The chart keeps first-seen order and accepts 1–20 groups. Missing keys
+  display as `(missing)`. Use distinct printable labels up to 40 characters
+  with no surrounding whitespace. Empty charts, all-null results and
+  ambiguous labels raise errors. Filter first to narrow a large selection.
+- Use `chart.to_json()` for a structured specification. The offline HTML
+  embeds Plotly.js, category labels, aggregates and contributor counts.
+  Treat both formats as potentially sensitive.
 
 ### Accepted files
 
