@@ -10,15 +10,17 @@
   names and stored types. Bound the displayed rows, columns and text length.
 - [x] **1.3 · Descriptive statistics** — Validate a selected measurement,
   report missing counts, quartiles and sample spread, and check known answers.
-- [ ] **1.4 · Missing value analysis** — Report missing counts and percentages
-  across columns. Define behavior for empty tables and distinguish missing
-  cells from literal text. Keep the original table intact.
+- [x] **1.4 · Missing value analysis** — Report missing cells, affected rows
+  and per-column percentages while preserving literal text and source data.
+- [ ] **1.5 · Duplicate detection** — Identify repeated rows, distinguish
+  duplicate groups from extra copies and test how missing fields compare.
+  Keep all original records.
 
 ## Remaining phases
 
 | Phase | Outcome to demonstrate |
 | --- | --- |
-| 1 · Core analytics | Measure missing values and duplicates, calculate statistics, filter, aggregate, correlate, detect outliers, chart and preview cleaning on known data. Add Excel and JSON after CSV. |
+| 1 · Core analytics | Detect duplicates, filter, aggregate, correlate, detect outliers, chart and preview cleaning on known data. Add Excel and JSON after CSV. |
 | 2 · Tool calling | Select a free provider after checking its limits. Validate structured requests, run real Python tools from a terminal and track usage. |
 | 3 · Single agent | Use LangGraph for state, memory, tool observations, recovery, limits and termination. Preserve this baseline. |
 | 4 · MCP | Discover and call the same tools through a local server. Verify access checks and measure overhead separately. |
