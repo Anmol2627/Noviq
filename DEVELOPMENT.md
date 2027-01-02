@@ -22,6 +22,36 @@ this. When settings are added, document safe examples there and keep secrets
 out of Git and logs. Keep private JSON and other datasets under `datasets/`
 or `uploads/`. Ignore rules cannot detect sensitive content elsewhere.
 
+## Run the API
+
+From `backend/`, run the [FastAPI app](backend/src/noviq/api/main.py)
+on the loopback interface only.
+
+```sh
+uv run --locked uvicorn noviq.api.main:app --host 127.0.0.1 --port 8000 --no-access-log
+```
+
+Use `--reload --reload-dir src` during local editing. Stop with Ctrl+C.
+Keep [Uvicorn access logging](https://uvicorn.dev/settings/#logging)
+disabled to avoid duplicating events with raw request targets. The
+[middleware](backend/src/noviq/api/requests.py) emits JSON through the
+Uvicorn logger at INFO. Do not enable debug tracebacks with private data.
+
+In a second PowerShell terminal, inspect the status, content and request ID.
+
+```powershell
+$response = Invoke-WebRequest -UseBasicParsing http://127.0.0.1:8000/health
+$response.StatusCode
+$response.Content
+$response.Headers['X-Request-ID']
+```
+
+Use `/openapi.json` for the machine-readable schema and `/docs` for Swagger UI.
+The [API tests](backend/tests/test_api.py) use FastAPI's TestClient with
+the locked development dependency httpx2. Run
+`uv run --locked pytest -q tests/test_api.py -W error` without a server.
+Add failure probes only to isolated apps created by the test suite.
+
 ## Verify changes
 
 Run from `backend/`. A nonzero exit code means the corresponding check failed.

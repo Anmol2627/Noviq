@@ -28,19 +28,21 @@
   with affected counts and bounded samples. Preserve the original data.
 - [x] **1.12 · Excel and JSON ingestion** — Load bounded XLSX worksheets
   and JSON records. Verify consistent analytics across all three formats.
-- [ ] **2.1 · FastAPI foundation** — Start the local API, test health
+- [x] **2.1 · FastAPI foundation** — Start the local API, test health
   and error responses and capture request IDs, durations and outcomes.
+- [ ] **2.2 · Dataset upload and management** — Accept bounded uploads,
+  preserve originals and check access before resolving dataset IDs.
 
 ## Delivery sequence
 
-After local ingestion, build the dashboard around working Python tools.
+Build the dashboard around working Python tools.
 Verify each new feature against the backend and in the browser. The
-following stages are planned.
+table tracks the delivery sequence.
 
 | Stage | Outcome to demonstrate |
 | --- | --- |
 | A · Core analytics (complete) | Run the same analytics on validated local CSV, Excel and JSON tables. |
-| B · Web application | Connect FastAPI and Next.js to existing tools. Verify authorized uploads, dataset exploration, charts and quality reports with real data. |
+| B · Web application (in progress) | Connect FastAPI and Next.js to existing tools. Verify authorized uploads, dataset exploration, charts and quality reports with real data. |
 | C · Visualization | Complete vertical and horizontal bars, lines, scatter plots, histograms, box plots, correlation heatmaps and suitable donut charts. Add a chart builder and exports. |
 | D · Tool calling and single agent | Check free provider limits, validate tool requests and trace calls from the first integration. Build a LangGraph baseline with history, budgets, recovery, cancellation and streamed chat. Keep terminal tests. |
 | E · MCP and multi-agent workflows | Check access and measure local MCP overhead. Add supervisor routing, preparation, analysis, visualization and validation. Test handoffs and retries. Drive a live execution graph from real events. |
