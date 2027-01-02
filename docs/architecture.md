@@ -1,6 +1,6 @@
 # Noviq architecture
 
-## Local CSV analysis in Phase 1.7
+## Local CSV analysis in Phase 1.8
 
 The [loader](../backend/src/noviq/analytics/csv_loader.py) is a Python
 function. The caller chooses an authorized local file. A future dataset
@@ -38,6 +38,13 @@ flowchart LR
     Select --> Validate[Separate missing cells and validate measurements]
     Validate -->|Valid| Summary[Counts, center, quartiles and sample spread]
     Validate -->|Invalid| Error[NumericColumnError]
+    Table --> Pair[Validate two numeric columns]
+    Subset --> Pair
+    Pair -->|Invalid| Error
+    Pair -->|Valid| Complete[Select rows with both measurements]
+    Complete --> Sample[Check pair count and variation]
+    Sample -->|Defined| Pearson[Rescale and compute Pearson coefficient]
+    Sample -->|Undefined| Reason[Null coefficient with reason]
 ```
 
 The loader reads the original once. Structural errors stop processing and
@@ -101,6 +108,19 @@ sample variance. The [tests](../backend/tests/test_descriptive.py) use
 hand-calculated answers, an end-to-end CSV fixture and a repeatable Pandas
 comparison. These checks run during development. They do not verify each
 user query at runtime.
+
+[Correlation](../backend/src/noviq/analytics/correlation.py) uses one
+mask for both validated columns. Dropping gaps independently could pair
+measurements from different rows. Pair count plus excluded count always
+equals the size of the current table. The report contains no individual
+measurements. A constant input is detected on the complete rows alone.
+
+For a defined result, each column is scaled by a positive power of two
+and shifted by its first scaled value. These transformations preserve the
+linear correlation while reducing the risk of overflow and loss of precision.
+Python's [statistics.correlation](https://docs.python.org/3.12/library/statistics.html#statistics.correlation)
+computes the coefficient. The [tests](../backend/tests/test_correlation.py)
+use hand-calculated results, extreme scales and a separate Pandas comparison.
 
 ## Development checks
 

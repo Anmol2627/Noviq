@@ -6,9 +6,9 @@ Noviq is a data analysis platform in development. The goal is to ask a question
 about a dataset and get an answer you can trace to the rows, filters and
 calculations that produced it.
 
-**Phase 1.7 · Grouped aggregation** — Load and inspect small local CSV files,
-check missing and repeated records, filter rows and compare groups. Web
-uploads and model integration are planned.
+**Phase 1.8 · Correlation analysis** — Load and inspect small local CSV files,
+check missing and repeated records, filter rows, compare groups and measure
+linear relationships. Web uploads and model integration are planned.
 
 ## Try the CSV loader
 
@@ -295,6 +295,56 @@ print(json.dumps(regional, allow_nan=False, indent=2))
 - An empty selection produces no groups. More than 100 groups raises an
   error. Filter first or choose fewer keys. Group labels are returned in
   full and may contain sensitive data.
+
+### Compare experience and salary
+
+Use a second synthetic CSV with two measurements. One employee has no
+recorded experience and another has no recorded salary. Only the five rows
+with both measurements contribute to Pearson's correlation coefficient.
+
+```python
+from noviq.analytics.correlation import calculate_correlation
+
+with TemporaryDirectory(dir=".") as folder:
+    source = Path(folder) / "experience.csv"
+    source.write_bytes(
+        b"years,salary\n1,40000\n2,30000\n,65000\n"
+        b"3,50000\n4,70000\n6,\n5,60000\n"
+    )
+    employees = load_csv(source)
+
+association = calculate_correlation(employees, "years", "salary")
+print(json.dumps(association, allow_nan=False, indent=2))
+```
+
+```json
+{
+  "method": "pearson",
+  "x_column": "years",
+  "y_column": "salary",
+  "row_count": 7,
+  "pair_count": 5,
+  "excluded_count": 2,
+  "coefficient": 0.8,
+  "undefined_reason": null
+}
+```
+
+In these five pairs, salaries tend to increase with experience. The result
+describes this small sample. It cannot establish causation. Missing rows
+and extreme values can change the result substantially.
+
+- [calculate_correlation](backend/src/noviq/analytics/correlation.py) accepts
+  two distinct columns from the full table or a filtered subset. Both
+  columns must pass numeric validation before incomplete rows are excluded.
+  A row missing both measurements counts as one excluded row.
+- The coefficient ranges from −1 to 1. The sign indicates direction and
+  the magnitude describes the strength of a linear relationship. A value
+  of zero can still occur with a curved relationship.
+- An undefined coefficient is `null`. The reason is `insufficient_pairs`
+  for fewer than two complete rows or `constant_input` if either measurement
+  has no variation among the complete pairs. With just two varying pairs,
+  the coefficient always has magnitude one. Check the sample size.
 
 ### Accepted files
 
