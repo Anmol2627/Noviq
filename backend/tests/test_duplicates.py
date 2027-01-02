@@ -1,0 +1,79 @@
+"""Duplicate counts, comparison rules and sample bounds."""
+
+import json
+
+import pandas as pd
+import pytest
+
+from noviq.analytics.duplicates import detect_duplicates
+
+
+def test_interleaved_groups_ignore_index_labels_and_preserve_input() -> None:
+    frame = pd.DataFrame(
+        {"item": ["A", "B", "A", "A", "B", "A"], "price": [2, 5, 9, 2, 5, 2]},
+        index=[10, 10, 40, 50, 60, 10],
+    )
+    before = frame.copy(deep=True)
+
+    report = detect_duplicates(frame)
+
+    assert json.loads(json.dumps(report, allow_nan=False)) == {
+        "row_count": 6,
+        "compared_columns": ["item", "price"],
+        "duplicate_group_count": 2,
+        "rows_in_duplicate_groups": 5,
+        "extra_copy_count": 3,
+        "sample_row_positions": [0, 1, 3, 4, 5],
+        "sample_truncated": False,
+    }
+    pd.testing.assert_frame_equal(frame, before)
+
+
+@pytest.mark.parametrize("with_second_column", [False, True])
+def test_mixed_missing_markers_match_but_literal_text_stays_distinct(
+    with_second_column: bool,
+) -> None:
+    values = [None, pd.NA, float("nan"), pd.NaT, "NA", "na", " NA", "", "NULL"]
+    frame = pd.DataFrame({"value": pd.Series(values, dtype=object)})
+    if with_second_column:
+        frame["other"] = 1
+    before = frame.copy(deep=True)
+
+    report = detect_duplicates(frame)
+
+    assert report["duplicate_group_count"] == 1
+    assert report["extra_copy_count"] == 3
+    assert report["sample_row_positions"] == [0, 1, 2, 3]
+    pd.testing.assert_frame_equal(frame, before)
+
+
+@pytest.mark.parametrize(
+    "frame",
+    [
+        pd.DataFrame(),
+        pd.DataFrame(index=range(3)),
+        pd.DataFrame(columns=["id"]),
+        pd.DataFrame({"id": ["007"]}),
+        pd.DataFrame({"id": ["007", "7", "7 "]}),
+    ],
+)
+def test_no_matches(frame: pd.DataFrame) -> None:
+    report = detect_duplicates(frame)
+    assert report["row_count"] == len(frame)
+    assert report["compared_columns"] == list(frame.columns)
+    assert report["rows_in_duplicate_groups"] == report["extra_copy_count"] == 0
+    assert report["duplicate_group_count"] == 0
+    assert report["sample_row_positions"] == []
+    assert not report["sample_truncated"]
+
+
+@pytest.mark.parametrize("size", [10, 11, 100])
+def test_bounded_sample_does_not_limit_counts_or_expose_values(size: int) -> None:
+    frame = pd.DataFrame({"code": ["private"] * size})
+    report = detect_duplicates(frame)
+    assert report["sample_row_positions"] == list(range(10))
+    assert report["sample_truncated"] is (size > 10)
+    assert report["duplicate_group_count"] == 1
+    assert report["rows_in_duplicate_groups"] == size
+    assert report["extra_copy_count"] == size - 1
+    assert "private" not in json.dumps(report)
