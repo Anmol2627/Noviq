@@ -18,14 +18,16 @@
   conditions while preserving row order, source values and labels.
 - [x] **1.7 · Grouped aggregation** — Count rows and present values or
   summarize a measurement across observed groups, including missing keys.
-- [ ] **1.8 · Correlation analysis** — Compare two numeric measurements
-  using aligned pairs and explain missing pairs and undefined results.
+- [x] **1.8 · Correlation analysis** — Measure Pearson correlation on
+  complete pairs and report excluded rows and undefined results.
+- [ ] **1.9 · Outlier detection** — Flag unusual measurements using
+  documented thresholds and preserve the original observations.
 
 ## Remaining phases
 
 | Phase | Outcome to demonstrate |
 | --- | --- |
-| 1 · Core analytics | Correlate, detect outliers, chart and preview cleaning on known data. Add Excel and JSON after CSV. |
+| 1 · Core analytics | Detect outliers, chart and preview cleaning on known data. Add Excel and JSON after CSV. |
 | 2 · Tool calling | Select a free provider after checking its limits. Validate structured requests, run real Python tools from a terminal and track usage. |
 | 3 · Single agent | Use LangGraph for state, memory, tool observations, recovery, limits and termination. Preserve this baseline. |
 | 4 · MCP | Discover and call the same tools through a local server. Verify access checks and measure overhead separately. |
