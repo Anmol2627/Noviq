@@ -1,6 +1,6 @@
 # Noviq architecture
 
-## Local CSV analysis in Phase 1.5
+## Local CSV analysis in Phase 1.6
 
 The [loader](../backend/src/noviq/analytics/csv_loader.py) is a Python
 function. The caller chooses an authorized local file. A future dataset
@@ -23,6 +23,10 @@ flowchart LR
     Table --> Slice[First rows and columns]
     Slice --> Preview[Display strings, nulls and truncation flags]
     Table --> Select[Full selected column]
+    Table --> Filter[Validate a column, operator and value]
+    Filter --> Compare[One Boolean decision per row]
+    Compare --> Subset[Copy matching rows]
+    Subset --> Select
     Select --> Validate[Separate missing cells and validate measurements]
     Validate -->|Valid| Summary[Counts, center, quartiles and sample spread]
     Validate -->|Invalid| Error[NumericColumnError]
@@ -55,10 +59,19 @@ Subtracting the second count from the first gives the number of repeated
 groups. The report includes at most ten positions in the input table.
 Positions can change after sorting or filtering. No records are removed.
 
-[Numeric selection](../backend/src/noviq/analytics/numeric.py) makes a
-separate list of finite measurements. Missing cells are excluded and counted.
-A failed conversion stops the calculation before a partial average can be
-reported. The caller chooses the measurement and must establish its units.
+[Filtering](../backend/src/noviq/analytics/filtering.py) uses a fixed set
+of comparisons and literal substring matching. Input never becomes executable
+code. A condition produces a Boolean mask aligned with the current table.
+Missing cells fail ordinary comparisons. Unsupported operators raise an
+error. The returned table can feed a second
+filter, inspection, preview or statistical calculation. It may contain all
+input rows, so any future agent interface must bound what it exposes.
+
+[Numeric conversion](../backend/src/noviq/analytics/numeric.py) validates
+measurements in a temporary nullable Series with the original index. Filters
+need all positions, including missing ones. Statistics drop the missing
+positions only after conversion. Both paths reject invalid present values.
+The caller chooses a meaningful measurement and must establish its units.
 
 [Descriptive statistics](../backend/src/noviq/analytics/descriptive.py)
 uses Python's statistics module for the mean, inclusive quartiles and
