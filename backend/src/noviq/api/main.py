@@ -3,9 +3,12 @@
 from typing import Literal
 
 from fastapi import FastAPI
+from fastapi.exceptions import RequestValidationError
 from pydantic import BaseModel
+from starlette.exceptions import HTTPException
 
 from noviq import __version__
+from noviq.api.requests import APIError, RequestLog, http_error, validation_error
 
 
 class Health(BaseModel):
@@ -14,7 +17,15 @@ class Health(BaseModel):
 
 
 def create_app() -> FastAPI:
-    app = FastAPI(title="Noviq API", version=__version__, redirect_slashes=False)
+    app = FastAPI(
+        title="Noviq API",
+        version=__version__,
+        redirect_slashes=False,
+        responses={500: {"model": APIError}},
+    )
+    app.add_middleware(RequestLog)
+    app.add_exception_handler(HTTPException, http_error)
+    app.add_exception_handler(RequestValidationError, validation_error)
 
     @app.get("/health", tags=["Service"])
     async def health() -> Health:
