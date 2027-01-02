@@ -6,9 +6,9 @@ Noviq is a data analysis platform in development. The goal is to ask a question
 about a dataset and get an answer you can trace to the rows, filters and
 calculations that produced it.
 
-**Phase 1.8 · Correlation analysis** — Load and inspect small local CSV files,
-check missing and repeated records, filter rows, compare groups and measure
-linear relationships. Web uploads and model integration are planned.
+**Phase 1.9 · Outlier detection** — Inspect small local CSV files for missing
+values, repeated rows and unusual measurements. Filter rows, compare groups
+and measure linear relationships. Web uploads and model integration are planned.
 
 ## Try the CSV loader
 
@@ -345,6 +345,64 @@ and extreme values can change the result substantially.
   for fewer than two complete rows or `constant_input` if either measurement
   has no variation among the complete pairs. With just two varying pairs,
   the coefficient always has magnitude one. Check the sample size.
+
+### Review unusual delivery times
+
+Compare deliveries on route A. Filtering first defines the population
+for the quartiles. Route B has an unknown duration that would prevent a
+numeric report on the complete file.
+
+```python
+from noviq.analytics.outliers import detect_outliers
+
+with TemporaryDirectory(dir=".") as folder:
+    source = Path(folder) / "deliveries.csv"
+    source.write_bytes(
+        b"route,minutes\nB,unknown\nA,21\nA,\nA,4\nA,10\nA,14\n"
+        b"B,42\nA,12\nA,3\nA,20\nA,11\nA,13\n"
+    )
+    deliveries = load_csv(source)
+
+route = filter_data(deliveries, "route", "eq", "A")
+outliers = detect_outliers(route, "minutes")
+print(json.dumps(outliers, allow_nan=False, indent=2))
+```
+
+```json
+{
+  "column": "minutes",
+  "method": "iqr",
+  "multiplier": 1.5,
+  "row_count": 10,
+  "count": 9,
+  "missing_count": 1,
+  "q1": 10.0,
+  "q3": 14.0,
+  "iqr": 4.0,
+  "lower_fence": 4.0,
+  "upper_fence": 20.0,
+  "below_count": 1,
+  "above_count": 1,
+  "outlier_count": 2,
+  "sample_row_positions": [0, 6],
+  "sample_truncated": false
+}
+```
+
+The [detector](backend/src/noviq/analytics/outliers.py) uses the same
+inclusive quartiles as the descriptive summary. The interquartile range
+(IQR) is Q3 minus Q1. The [1.5 IQR rule](https://www.itl.nist.gov/div898/handbook/prc/section1/prc16.htm)
+places the fences six minutes below Q1 and above Q3 here. The 4- and
+20-minute deliveries lie on the fences. Only 21 and 3 fall outside.
+
+- Inspect the sample with `route.iloc[outliers["sample_row_positions"]]`.
+  Positions start at zero in the current table and include gaps. Counts
+  cover every flag. The sample contains the first ten positions at most.
+- Missing cells are skipped. Invalid present measurements and selections
+  with no measurements raise `NumericColumnError`.
+- When Q1 equals Q3, both fences equal that value. Every different
+  measurement is flagged. Review small, skewed or heavily repeated samples
+  carefully. An unusual delivery can be genuine. No row is changed or removed.
 
 ### Accepted files
 
