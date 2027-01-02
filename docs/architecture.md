@@ -1,6 +1,6 @@
 # Noviq architecture
 
-## Local CSV analysis in Phase 1.8
+## Local CSV analysis in Phase 1.9
 
 The [loader](../backend/src/noviq/analytics/csv_loader.py) is a Python
 function. The caller chooses an authorized local file. A future dataset
@@ -37,6 +37,9 @@ flowchart LR
     Limit --> Results[Per-group counts and requested value]
     Select --> Validate[Separate missing cells and validate measurements]
     Validate -->|Valid| Summary[Counts, center, quartiles and sample spread]
+    Validate -->|Present values| Quartiles[Inclusive Q1 and Q3]
+    Quartiles --> Fences[Compute lower and upper IQR fences]
+    Fences --> Flags[Count both tails and sample row positions]
     Validate -->|Invalid| Error[NumericColumnError]
     Table --> Pair[Validate two numeric columns]
     Subset --> Pair
@@ -108,6 +111,19 @@ sample variance. The [tests](../backend/tests/test_descriptive.py) use
 hand-calculated answers, an end-to-end CSV fixture and a repeatable Pandas
 comparison. These checks run during development. They do not verify each
 user query at runtime.
+
+[Outlier detection](../backend/src/noviq/analytics/outliers.py) shares
+inclusive quartiles with descriptive statistics. It can run independently
+of the variance calculation. Quartile interpolation and fence comparisons
+use decimal representations of the validated numbers. This avoids flagging
+decimal boundary values due to binary rounding. The JSON report converts
+thresholds to floats and rejects overflow or underflow to zero.
+
+The detector sorts present measurements for the quartiles and scans
+the aligned column in its original order for strict comparisons. Missing
+rows keep their positions. Only the first ten flagged positions are stored.
+The [tests](../backend/tests/test_outliers.py) compare counts and positions
+with Pandas and verify that filtering preserves the source file and table.
 
 [Correlation](../backend/src/noviq/analytics/correlation.py) uses one
 mask for both validated columns. Dropping gaps independently could pair
