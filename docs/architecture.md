@@ -1,6 +1,6 @@
 # Noviq architecture
 
-## Local CSV analysis in Phase 1.4
+## Local CSV analysis in Phase 1.5
 
 The [loader](../backend/src/noviq/analytics/csv_loader.py) is a Python
 function. The caller chooses an authorized local file. A future dataset
@@ -17,6 +17,9 @@ flowchart LR
     Table --> Mask[Boolean mask of missing cells]
     Mask --> Counts[Column counts and percentages]
     Mask --> Affected[Rows with any missing cell]
+    Table --> Keys[All columns or validated selection]
+    Keys --> Match[Compare rows with consistent missing markers]
+    Match --> Report[Group counts, extra copies and sample positions]
     Table --> Slice[First rows and columns]
     Slice --> Preview[Display strings, nulls and truncation flags]
     Table --> Select[Full selected column]
@@ -43,6 +46,14 @@ each column counts missing fields. Checking whether each row has any gaps
 counts affected rows once, even when multiple fields are missing. The result
 contains column names and aggregates only. No cell values or row indices
 are returned. The mask requires space proportional to the number of cells.
+
+[Duplicate detection](../backend/src/noviq/analytics/duplicates.py) compares
+the selected values in a temporary table. Standardizing missing markers there
+keeps comparisons consistent across single and multiple columns. Two Pandas
+masks flag every row in a repeated group and every copy after the first.
+Subtracting the second count from the first gives the number of repeated
+groups. The report includes at most ten positions in the input table.
+Positions can change after sorting or filtering. No records are removed.
 
 [Numeric selection](../backend/src/noviq/analytics/numeric.py) makes a
 separate list of finite measurements. Missing cells are excluded and counted.
