@@ -3,7 +3,7 @@
 ## Local HTTP service
 
 Uvicorn serves the [FastAPI application](../backend/src/noviq/api/main.py)
-on loopback. Its only business route is `GET /health`. FastAPI uses the
+on loopback. It exposes `GET /health` and dataset routes. FastAPI uses the
 [response type](https://fastapi.tiangolo.com/tutorial/response-model/)
 for validation and OpenAPI documentation. The health response reports
 the installed version and liveness. No database, files or models are needed.
@@ -19,23 +19,55 @@ Absent templates stay null. Never substitute a raw URL or request body.
 
 | HTTP status | Error code | Meaning |
 | --- | --- | --- |
-| 404 | `not_found` | No matching route |
+| 401 | `unauthorized` | Missing or invalid workspace key |
+| 404 | `not_found` | Unknown route or dataset |
 | 405 | `method_not_allowed` | Unsupported method, with the router's Allow header |
+| 409 | `workspace_full` | Dataset count or byte quota reached |
+| 413 | `upload_too_large` | File or multipart body exceeded the limit |
+| 415 | `unsupported_format` | Wrong request media type or file extension |
 | 422 | `invalid_request` | Request validation failed |
 | 500 | `internal_error` | Unexpected failure before the response started |
 
 Each JSON error carries `error` and `request_id`. Other HTTP errors use
-`http_error`. Validation and internal failures use test-only routes in
+`http_error`. Additional failure probes use test-only routes in
 the [API suite](../backend/tests/test_api.py). Once headers have been
 sent, a failure can interrupt a stream. The event retains the sent
 status and records the failure separately. Request IDs support correlation
-only. Access checks and persistent run traces are planned.
+only. Persistent run traces are planned.
+
+## Local dataset workspace
+
+1. The [dataset router](../backend/src/noviq/api/datasets.py) checks the
+   bearer key before parsing an upload or accessing SQLite. The key grants
+   read and write access to one local workspace. A UUID identifies one
+   stored copy. Responses use `Cache-Control: no-store`.
+2. The server counts streamed bytes even without Content-Length. It permits
+   5 MiB plus 64 KiB of multipart overhead, one file and one optional sheet
+   field. It checks file size separately. [Starlette multipart parsing](https://www.starlette.io/requests/#request-files)
+   may spool files to temporary storage. The client filename is discarded
+   after checking its extension and rejecting path separators.
+3. The [service](../backend/src/noviq/datasets.py) writes a generated
+   temporary path under the workspace and validates it with the existing
+   loader. Parsing runs off the event loop, one parse at a time per process.
+   The temporary directory is cleaned on normal return and exceptions.
+4. The [store](../backend/src/noviq/storage.py) inserts the exact bytes
+   and metadata in one [SQLAlchemy transaction](https://docs.sqlalchemy.org/en/20/core/connections.html#connect-and-begin-once-from-the-engine).
+   SQLite reserves a write lock before checking the 20-dataset and 50 MiB
+   quotas. These cover active originals. Database pages, journals and
+   temporary files require additional space.
+5. Metadata queries skip the binary column. Preview reloads the original,
+   reuses the selected worksheet and limits the displayed sample. Deletion
+   removes one row. It does not guarantee physical erasure of SQLite pages.
+
+This design supports a single local user. Only use trusted local hosts
+and protect the directory. Public hosting needs per-user authorization,
+durable storage, retention controls and limits on processing and concurrency.
 
 ## Local dataset analysis
 
 The [loader](../backend/src/noviq/analytics/loader.py) is a Python
-function. The caller chooses an authorized local file. A future dataset
-service must resolve permitted dataset identifiers before invoking it.
+function. Python callers choose an authorized local file. The dataset
+service resolves IDs and supplies controlled paths for HTTP requests.
 
 ```mermaid
 flowchart LR
@@ -111,8 +143,8 @@ archive metadata and uses [openpyxl read-only mode](https://openpyxl.readthedocs
 with defusedxml installed and external link preservation disabled. It resets
 worksheet dimensions to inspect actual rows, rejects formulas and errors in
 the selected sheet and closes the workbook even on validation failure.
-These limits target small local files. Future uploads also need authorization,
-isolated storage and processing budgets.
+These limits target small local files. HTTP uploads also pass the workspace
+checks and quotas described above.
 
 The [integration tests](../backend/tests/test_loader.py) compare source
 bytes, table contents, statistics, filters, cleaning previews, grouped totals

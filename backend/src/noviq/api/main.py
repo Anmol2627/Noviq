@@ -1,5 +1,6 @@
 """Local Noviq API served by Uvicorn."""
 
+from pathlib import Path
 from typing import Literal
 
 from fastapi import FastAPI
@@ -8,7 +9,9 @@ from pydantic import BaseModel
 from starlette.exceptions import HTTPException
 
 from noviq import __version__
+from noviq.api.datasets import router
 from noviq.api.requests import APIError, RequestLog, http_error, validation_error
+from noviq.workspace import WORKSPACE
 
 
 class Health(BaseModel):
@@ -16,7 +19,7 @@ class Health(BaseModel):
     version: str
 
 
-def create_app() -> FastAPI:
+def create_app(workspace: Path = WORKSPACE) -> FastAPI:
     app = FastAPI(
         title="Noviq API",
         version=__version__,
@@ -26,6 +29,8 @@ def create_app() -> FastAPI:
     app.add_middleware(RequestLog)
     app.add_exception_handler(HTTPException, http_error)
     app.add_exception_handler(RequestValidationError, validation_error)
+    app.state.workspace = workspace.resolve()
+    app.include_router(router)
 
     @app.get("/health", tags=["Service"])
     async def health() -> Health:

@@ -6,10 +6,10 @@ Noviq is a data analysis platform in development. The goal is to ask a question
 about a dataset and get an answer you can trace to the rows, filters and
 calculations that produced it.
 
-**Phase 2.1 · Local API** — Check the FastAPI service and follow a request
-from its response header to a timing event. CSV, Excel and JSON analysis,
-cleaning previews and offline bar charts remain available through Python.
-Dataset endpoints and the Next.js dashboard are planned.
+**Phase 2.2 · Local datasets** — Upload CSV, Excel and JSON to a private
+local workspace. List uploads, inspect metadata and preview rows through
+FastAPI. Statistics, cleaning previews and offline charts are available
+through Python. Analytics endpoints and the Next.js dashboard are planned.
 
 ## Try the local API
 
@@ -21,19 +21,42 @@ cd backend
 uv sync --locked
 uv run --locked python -c "import noviq; print(noviq.__version__)"
 uv run --locked pytest -q
+uv run --locked python -m noviq.workspace
 uv run --locked uvicorn noviq.api.main:app --host 127.0.0.1 --port 8000 --no-access-log
 ```
 
-The first sync needs package downloads. No credentials are required.
+The first sync needs package downloads. No cloud account is required.
+Initialize the workspace and run the API under the same local account.
 Open `http://127.0.0.1:8000/docs`, expand **GET /health**, select
 **Try it out**, then **Execute**. The interactive page loads external
 assets. You can also open `http://127.0.0.1:8000/health` directly.
 
 Expect HTTP 200 and `{"status":"ok","version":"0.1.0"}`. Match the
 `X-Request-ID` response header to the `request_id` in the terminal.
-The service checks its own ability to respond. It reads no datasets.
-Press Ctrl+C to stop the server. Keep it local while access controls
-are under development.
+The health check reads no datasets.
+
+In another terminal from `backend/`, run the [dataset demo](backend/examples/dataset_demo.py).
+
+```sh
+uv run --locked python examples/dataset_demo.py
+```
+
+The demo uploads three synthetic rows, prints metadata and a preview,
+and removes only its own upload. Match the preview request ID to the log.
+Stop the server with Ctrl+C when finished.
+
+| Request | Result |
+| --- | --- |
+| `POST /datasets` | Validate a multipart `file` and optional XLSX `sheet`. Return metadata and a new ID. |
+| `GET /datasets` | List workspace metadata without cell values. |
+| `GET /datasets/{dataset_id}` | Read format, selected sheet if supplied, byte count and table dimensions. |
+| `GET /datasets/{dataset_id}/preview` | Read up to 20 rows and 20 columns with `max_rows` and `max_columns`. Defaults are 5 and 10. |
+| `DELETE /datasets/{dataset_id}` | Remove the stored copy and metadata. The source on the client stays intact. |
+
+All dataset routes require the local workspace bearer key. The demo reads it
+directly. Keep `backend/uploads/` private. Anyone holding the key has access
+to the whole workspace. Limits are 5 MiB per file, 20 datasets and 50 MiB
+of originals. This single-user service is intended for loopback use only.
 
 ## Try the CSV loader
 

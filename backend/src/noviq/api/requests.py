@@ -16,8 +16,12 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 logger = logging.getLogger("uvicorn.error.noviq")
 _METHODS = {"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"}
 _CODES = {
+    401: "unauthorized",
     404: "not_found",
     405: "method_not_allowed",
+    409: "workspace_full",
+    413: "upload_too_large",
+    415: "unsupported_format",
     422: "invalid_request",
     500: "internal_error",
 }
@@ -35,6 +39,8 @@ def _error(status: int, request_id: UUID) -> JSONResponse:
 
 async def http_error(request: Request, exc: HTTPException) -> JSONResponse:
     response = _error(exc.status_code, request.state.request_id)
+    if exc.status_code == 401:
+        response.headers["WWW-Authenticate"] = "Bearer"
     if exc.status_code == 405 and exc.headers and "Allow" in exc.headers:
         response.headers["Allow"] = exc.headers["Allow"]
     return response
@@ -68,7 +74,9 @@ class RequestLog:
             nonlocal status
             if message["type"] == "http.response.start":
                 status = message["status"]
-                MutableHeaders(scope=message)["X-Request-ID"] = str(request_id)
+                headers = MutableHeaders(scope=message)
+                headers["X-Request-ID"] = str(request_id)
+                headers["Cache-Control"] = "no-store"
             await send(message)
 
         try:
