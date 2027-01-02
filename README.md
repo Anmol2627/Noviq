@@ -6,9 +6,9 @@ Noviq is a data analysis platform in development. The goal is to ask a question
 about a dataset and get an answer you can trace to the rows, filters and
 calculations that produced it.
 
-**Phase 1.4 · Missing value analysis** — Load, inspect and preview small
-local CSV files. Measure missing data across the table and summarize a
-selected numeric column. Web uploads and model integration are planned.
+**Phase 1.5 · Duplicate detection** — Load and inspect small local CSV files,
+summarize a measurement, count missing values and flag repeated records.
+Web uploads and model integration are planned.
 
 ## Try the CSV loader
 
@@ -170,6 +170,43 @@ missing markers. The CSV loader turns empty fields into missing markers.
 Text such as `NULL`, whitespace and numeric zero remain present. A present
 value can still be invalid for a calculation. The check leaves data intact
 and does not determine why values are missing.
+
+### Compare full rows or selected columns
+
+The employee records above are unique, but two employees share the same
+region. Run both checks on the original table.
+
+```python
+from noviq.analytics.duplicates import detect_duplicates
+
+assert detect_duplicates(frame)["extra_copy_count"] == 0
+by_region = detect_duplicates(frame, subset=["region"])
+print(json.dumps(by_region, allow_nan=False, indent=2))
+```
+
+```json
+{
+  "row_count": 3,
+  "compared_columns": ["region"],
+  "duplicate_group_count": 1,
+  "rows_in_duplicate_groups": 2,
+  "extra_copy_count": 1,
+  "sample_row_positions": [1, 2],
+  "sample_truncated": false
+}
+```
+
+The [detector](backend/src/noviq/analytics/duplicates.py) compares all
+columns by default. For a narrower check, pass a nonempty list of distinct,
+unambiguous column names. Every selected value must match. Case, whitespace
+and leading zeros matter for CSV text. Missing cells match other missing
+cells in the same column, so a missing identifier can produce a match.
+
+A group of three equal keys contributes three matching rows and two extra
+copies. Counts cover the entire table. The sample shows the first ten
+matching positions at most, including first occurrences. Positions start
+at zero in the current table and ignore index labels. The detector leaves
+all records intact. Sharing a region alone is no reason to delete a row.
 
 ### Accepted files
 
