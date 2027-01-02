@@ -62,6 +62,12 @@ uv run --no-project --isolated --with ./dist/noviq-0.1.0-py3-none-any.whl python
   files together. Avoid editing the lock by hand.
 - [src/noviq](backend/src/noviq/) contains importable Python code.
   Keep functions small, typed and explicit about invalid inputs.
+- [Charts](backend/src/noviq/charts.py) consume structured analytics results.
+  Keep Plotly imports outside the analytics package. Run the chart tests with
+  `uv run --locked pytest -q tests/test_charts.py` from `backend/`.
+  Keep exported charts under the ignored `reports/` directory. The
+  [standalone HTML option](https://plotly.com/python-api-reference/generated/plotly.io.to_html.html)
+  embeds the rendering library for offline use.
 - [tests](backend/tests/) contains pytest tests. Prefer deterministic fixtures
   with known answers. Use generated temporary files for private or invalid inputs.
 - [CSV loader](backend/src/noviq/analytics/csv_loader.py) takes an authorized
