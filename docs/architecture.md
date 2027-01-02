@@ -1,6 +1,6 @@
 # Noviq architecture
 
-## Local CSV analysis in Phase 1.10
+## Local CSV analysis in Phase 1.11
 
 The [loader](../backend/src/noviq/analytics/csv_loader.py) is a Python
 function. The caller chooses an authorized local file. A future dataset
@@ -27,6 +27,10 @@ flowchart LR
     Filter --> Compare[One Boolean decision per row]
     Compare --> Subset[Copy matching rows]
     Subset --> Select
+    Table --> Proposal[Validate one cleaning proposal]
+    Subset --> Proposal
+    Proposal --> AffectedRows[Mark affected rows in input order]
+    AffectedRows --> Impact[Projected size and bounded sample]
     Table --> Group[Validate keys and requested operation]
     Subset --> Group
     Group -->|Numeric| Measure[Validate aligned measurements]
@@ -142,6 +146,22 @@ Python's [statistics.correlation](https://docs.python.org/3.12/library/statistic
 computes the coefficient. The [tests](../backend/tests/test_correlation.py)
 use hand-calculated results, extreme scales and a separate Pandas comparison.
 
+### Read-only cleaning previews
+
+[Cleaning previews](../backend/src/noviq/analytics/cleaning.py) evaluate
+one explicit operation on a full or filtered table. The duplicate detector
+and preview share the same missing-marker rules. The detector reports all
+matches. The preview marks only later copies of complete rows. A missing
+value proposal checks one named column. Text edits use a temporary nullable
+series and compare full values before shortening the display sample.
+
+The response contains projected totals, up to ten affected row positions
+and up to 100 characters per sampled text value. Positions refer to the
+current ordering. A later approval workflow must bind the complete operation
+and its arguments to an authorized dataset version. A sample cannot be used
+as an edit list. Applying a change will require separate approval and must
+preserve the source version.
+
 ### Chart generation
 
 [create_chart](../backend/src/noviq/charts.py) calls grouped aggregation
@@ -204,9 +224,42 @@ flowchart TD
     State --> Check[Evidence checks]
     Check -->|Correction within budget| Run
     Check -->|Answer or limitation| API
-    Run -->|Progress events| API
+    Run -->|Execution events| Trace[Run trace]
+    Trace --> DB
+    Trace -->|Progress events| API
     API -->|Results and event stream| UI
 ```
+
+### Observability and run replay
+
+The first web endpoints will record request IDs, elapsed time and outcome.
+The first model and tool integrations will link these requests to runs.
+One trace represents one run. A span records a timed operation, such as
+one tool attempt. A retry gets its own span so failed attempts remain visible.
+
+| Record | Planned fields |
+| --- | --- |
+| Run | Run ID, trace ID, request ID, mode, dataset version ID, start, end and terminal status |
+| Span | Span ID, parent span ID, agent or component, operation, attempt, duration, status and safe error code |
+| Event | Run ID, sequence number, span ID, event type, timestamp and approved summary fields |
+| Evidence | Validation result, reference to an authorized artifact and provider-reported token counts when available |
+
+The controller will persist events locally and stream them through the API.
+The browser will use the same records for the live graph and replay. After
+a disconnect, request events after the last seen sequence number and ignore
+duplicates. Record handoffs explicitly. Measure total elapsed time separately
+from individual spans because nested or concurrent operations overlap.
+
+Enforce the same access checks on traces as on runs. Allow only reviewed
+metadata. Exclude raw prompts, private reasoning, dataset rows, tool payloads,
+secrets and unrestricted exception text. Test with synthetic sensitive fields
+and verify deletion and retention limits before enabling persistent history.
+
+For evaluation, record task version, code revision, model, tool set and
+budget alongside run references. Include failed and cancelled runs in outcome
+counts. Compare known-answer accuracy, successful recoveries per eligible
+failure, median and p95 latency, and measured usage. Mark unavailable usage
+as unknown. A completed run alone cannot establish answer correctness.
 
 ### Trace a question
 

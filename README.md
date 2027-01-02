@@ -6,10 +6,10 @@ Noviq is a data analysis platform in development. The goal is to ask a question
 about a dataset and get an answer you can trace to the rows, filters and
 calculations that produced it.
 
-**Phase 1.10 · Basic charts** — Inspect small local CSV files for missing
-values, duplicates and outliers. Filter rows, measure linear relationships
-and compare groups in interactive offline bar charts. Web uploads and
-model integration are planned.
+**Phase 1.11 · Cleaning previews** — Inspect local CSV files for missing
+values, duplicates and outliers. Preview row removals and text edits,
+filter data, measure correlations and compare groups in offline bar charts.
+Web uploads and model integration are planned.
 
 ## Try the CSV loader
 
@@ -461,6 +461,66 @@ extends left of zero. East has no known sales and displays **No data**.
 - Use `chart.to_json()` for a structured specification. The offline HTML
   embeds Plotly.js, category labels, aggregates and contributor counts.
   Treat both formats as potentially sensitive.
+
+### Preview a cleaning operation
+
+From `backend/`, compare the original and proposed city names in six
+synthetic records. Each call evaluates a single proposal on the supplied
+table. The function leaves the file and table unchanged.
+
+```python
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from noviq.analytics.cleaning import preview_cleaning
+from noviq.analytics.csv_loader import load_csv
+
+with TemporaryDirectory(dir=".") as folder:
+    source = Path(folder) / "contacts.csv"
+    source.write_bytes(
+        b"id,city\n007, Pune \n008,\n009,Delhi\n007, Pune \n010,NA\n011,\n"
+    )
+    contacts = load_csv(source)
+
+proposal = preview_cleaning(contacts, "trim_whitespace", column="city")
+print(json.dumps(proposal, allow_nan=False, indent=2))
+```
+
+```json
+{
+  "operation": "trim_whitespace",
+  "column": "city",
+  "applied": false,
+  "row_count_before": 6,
+  "row_count_after": 6,
+  "affected_row_count": 2,
+  "sample": [
+    {"row_position": 0, "before": " Pune ", "after": "Pune"},
+    {"row_position": 3, "before": " Pune ", "after": "Pune"}
+  ],
+  "sample_truncated": false,
+  "text_truncated": false
+}
+```
+
+| Operation | Arguments after the operation | Effect on the example |
+| --- | --- | --- |
+| `trim_whitespace` | `column="city"` | Trim two city names. Internal spaces stay intact. |
+| `fill_missing` | `column="city", replacement="Unknown"` | Fill two missing cities and keep the literal `NA`. |
+| `drop_missing` | `column="city"` | Remove the two rows with missing cities, leaving four. |
+| `drop_duplicates` | None | Keep the first copy of each complete row, leaving five. |
+
+[preview_cleaning](backend/src/noviq/analytics/cleaning.py) counts all
+affected rows and samples the first ten changes in input order. Row
+positions start at zero in the current table. Removal samples contain
+positions only. Text edits include potentially sensitive before and after
+values. Review the full source when the sample or text is truncated.
+
+Column names and nonblank replacement text are limited to 100 characters.
+Text operations require a text column. Trimming whitespace alone yields
+an empty string, which remains distinct from a missing cell in memory.
+The preview cannot apply or authorize a transformation.
 
 ### Accepted files
 
