@@ -3,7 +3,19 @@
 import pandas as pd
 import pytest
 
-from noviq.analytics.numeric import NumericColumnError, numeric_values
+from noviq.analytics.numeric import NumericColumnError, numeric_series, numeric_values
+
+
+def test_numeric_series_preserves_positions_and_repeated_labels() -> None:
+    raw = pd.Series([" 2 ", None, "-3e1"], index=[9, 5, 9], dtype="string", name="x")
+    expected = pd.Series([2.0, None, -30.0], index=raw.index, dtype="Float64", name="x")
+    pd.testing.assert_series_equal(numeric_series(raw), expected)
+    assert numeric_values(raw.to_frame(), "x") == [2.0, -30.0]
+
+
+def test_all_missing_series_retains_rows_for_comparisons() -> None:
+    series = pd.Series([pd.NA, pd.NA], dtype="string")
+    pd.testing.assert_series_equal(numeric_series(series), series.astype("Float64"))
 
 
 def test_selects_exact_column_and_preserves_the_frame() -> None:
