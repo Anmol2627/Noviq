@@ -9,7 +9,21 @@ import pandas as pd
 import pytest
 
 from noviq.analytics.csv_loader import load_csv
-from noviq.analytics.duplicates import detect_duplicates
+from noviq.analytics.duplicates import detect_duplicates, duplicate_masks
+
+
+def test_extra_copy_mask_keeps_one_row_per_group_and_preserves_positions() -> None:
+    frame = pd.DataFrame({"x": [None, "A", pd.NA, "A", "B", None]}, dtype=object)
+    frame.index = [7, 7, 4, 2, 5, 1]
+    matches, extras = duplicate_masks(frame)
+    assert matches.tolist() == [True, True, True, True, False, True]
+    assert extras.tolist() == [False, False, True, True, False, True]
+    assert extras.index.equals(frame.index)
+
+
+def test_zero_columns_still_produces_one_decision_per_row() -> None:
+    matches, extras = duplicate_masks(pd.DataFrame(index=[4, 4, 2]))
+    assert matches.tolist() == extras.tolist() == [False, False, False]
 
 
 def test_interleaved_groups_ignore_index_labels_and_preserve_input() -> None:

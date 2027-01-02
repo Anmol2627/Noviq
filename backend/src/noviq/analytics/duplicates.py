@@ -36,6 +36,16 @@ def _select_columns(frame: pd.DataFrame, subset: list[str]) -> pd.DataFrame:
     return selected
 
 
+def duplicate_masks(frame: pd.DataFrame) -> tuple[pd.Series, pd.Series]:
+    """Mark all repeated rows and just the copies after each first occurrence."""
+    if not len(frame.columns):
+        empty = pd.Series(False, index=frame.index, dtype=bool)
+        return empty, empty.copy()
+    # Mixed missing markers must compare consistently for one or many columns.
+    keys = frame.mask(frame.isna(), pd.NA)
+    return keys.duplicated(keep=False), keys.duplicated(keep="first")
+
+
 def detect_duplicates(
     frame: pd.DataFrame, *, subset: list[str] | None = None
 ) -> DuplicateReport:
@@ -46,17 +56,14 @@ def detect_duplicates(
     first occurrences. A repeated key alone does not prove a duplicate record.
     """
     selected = frame if subset is None else _select_columns(frame, subset)
-    # Mixed missing markers in an object column can compare differently when
-    # Pandas switches between single-column and multi-column matching.
-    keys = selected.mask(selected.isna(), pd.NA)
-    matches = keys.duplicated(keep=False)
+    matches, extra_copies = duplicate_masks(selected)
     matching_rows = int(matches.sum())
-    extras = int(keys.duplicated(keep="first").sum())
+    extras = int(extra_copies.sum())
     positions = (i for i, matched in enumerate(matches) if matched)
 
     return {
         "row_count": len(frame),
-        "compared_columns": [str(name) for name in keys.columns],
+        "compared_columns": [str(name) for name in selected.columns],
         # Removing the extra copies from the count leaves one per repeated group.
         "duplicate_group_count": matching_rows - extras,
         "rows_in_duplicate_groups": matching_rows,
