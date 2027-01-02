@@ -1,16 +1,21 @@
 # Noviq architecture
 
-## Local CSV analysis in Phase 1.11
+## Local dataset analysis in Phase 1.12
 
-The [loader](../backend/src/noviq/analytics/csv_loader.py) is a Python
+The [loader](../backend/src/noviq/analytics/loader.py) is a Python
 function. The caller chooses an authorized local file. A future dataset
 service must resolve permitted dataset identifiers before invoking it.
 
 ```mermaid
 flowchart LR
-    File[Local CSV] --> Read[Bounded binary read]
-    Read --> Decode[UTF-8 decoding]
-    Decode --> Parse[Python CSV reader]
+    File[Authorized local file] --> Read[Bounded binary read]
+    Read -->|CSV or JSON| Decode[UTF-8 decoding]
+    Decode -->|CSV| Parse[Python CSV reader]
+    Decode -->|JSON| Records[Validate flat objects and align keys]
+    Read -->|XLSX| Archive[Check ZIP limits]
+    Archive --> Worksheet[Stream one named or sole worksheet]
+    Worksheet --> Check
+    Records --> Check
     Parse --> Check[Check header, record widths and limits]
     Check --> Table[Pandas DataFrame with nullable strings]
     Table --> Inspect[Dimensions and ordered column metadata]
@@ -62,6 +67,25 @@ The loader reads the original once. Structural errors stop processing and
 return no partial table. The file, decoded text and parsed rows can coexist
 in memory, so this design is for small files. It does not infer business
 meaning, perform cleaning or execute content from cells.
+
+[Shared validation](../backend/src/noviq/analytics/tabular.py) caps bytes,
+columns and data cells. Each format maps its own missing markers to nullable
+text. The [JSON reader](../backend/src/noviq/analytics/json_loader.py)
+uses [decoder hooks](https://docs.python.org/3.12/library/json.html#json.load)
+to detect duplicate keys and preserve number tokens. It decodes the bounded
+document in memory before checking the full table shape.
+
+The [Excel reader](../backend/src/noviq/analytics/excel_loader.py) checks
+archive metadata and uses [openpyxl read-only mode](https://openpyxl.readthedocs.io/en/stable/optimized.html)
+with defusedxml installed and external link preservation disabled. It resets
+worksheet dimensions to inspect actual rows, rejects formulas and errors in
+the selected sheet and closes the workbook even on validation failure.
+These limits target small local files. Future uploads also need authorization,
+isolated storage and processing budgets.
+
+The [integration tests](../backend/tests/test_loader.py) compare source
+bytes, table contents, statistics, filters, cleaning previews, grouped totals
+and Plotly values across three equivalent inputs.
 
 [Profiling](../backend/src/noviq/analytics/profiling.py) operates on the
 loaded table in memory. Inspection reads the shape and stored types. Preview

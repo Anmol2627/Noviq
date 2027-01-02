@@ -26,8 +26,10 @@
   chart from validated groups and verify labels, values and offline export.
 - [x] **1.11 · Cleaning previews** — Preview row removals and text edits
   with affected counts and bounded samples. Preserve the original data.
-- [ ] **1.12 · Excel and JSON ingestion** — Load bounded local workbooks
-  and JSON records into the analytics engine. Test fidelity and invalid input.
+- [x] **1.12 · Excel and JSON ingestion** — Load bounded XLSX worksheets
+  and JSON records. Verify consistent analytics across all three formats.
+- [ ] **2.1 · FastAPI foundation** — Start the local API, test health
+  and error responses and capture request IDs, durations and outcomes.
 
 ## Delivery sequence
 
@@ -37,7 +39,7 @@ following stages are planned.
 
 | Stage | Outcome to demonstrate |
 | --- | --- |
-| A · Core analytics | Finish Excel and JSON ingestion after the CSV workflow. |
+| A · Core analytics (complete) | Run the same analytics on validated local CSV, Excel and JSON tables. |
 | B · Web application | Connect FastAPI and Next.js to existing tools. Verify authorized uploads, dataset exploration, charts and quality reports with real data. |
 | C · Visualization | Complete vertical and horizontal bars, lines, scatter plots, histograms, box plots, correlation heatmaps and suitable donut charts. Add a chart builder and exports. |
 | D · Tool calling and single agent | Check free provider limits, validate tool requests and trace calls from the first integration. Build a LangGraph baseline with history, budgets, recovery, cancellation and streamed chat. Keep terminal tests. |
